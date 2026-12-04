@@ -83,6 +83,7 @@
   <h2 id="homeTitle">ようこそ</h2>
   <div id="homeInfo" style="font-size:14px;line-height:1.8"></div>
   <div id="homeNext" style="margin-top:10px"></div>
+  <p class="meta" style="margin:6px 0 10px">※ご連絡のないキャンセルの場合は、コースの回数が1回分減ってしまいます。事前にご連絡いただければ、回数は減りません。</p>
   <button class="bigbtn" onclick="showBook()">📅 予約する</button>
   <button class="bigbtn" onclick="showMine()">📖 予約確認・変更・キャンセル</button>
   <button class="bigbtn" onclick="showHistory()">🕘 予約の履歴</button>
@@ -602,6 +603,14 @@ async function confirmBooking(id, btn){
     renderStaffNew();
   }catch(e){ stMsg(false, '確認に失敗：' + e.message); }
 }
+async function staffNoShow(id){
+  if(!confirm('無断キャンセルとして確定しますか？\nコース回数・EMSの残回数は戻りません。')) return;
+  try{
+    await rpc('mark_no_show', { p_booking_id: id }, staffToken);
+    toast('無断キャンセルとして確定しました');
+    renderStaffCal();
+  }catch(e){ toast('失敗：' + e.message); }
+}
 async function staffCancel(id, btn){
   if(btn.dataset.armed !== '1'){ btn.dataset.armed='1'; btn.textContent='本当にキャンセル？'; setTimeout(()=>{ if(btn.dataset.armed==='1'){ btn.dataset.armed=''; btn.textContent='キャンセル'; } }, 4000); return; }
   try{ await rpc('cancel_booking_staff', { p_booking_id: id }, staffToken); stMsg(true,'キャンセルしました'); renderStaffNew(); const c=document.getElementById('stCal'); if(!c.classList.contains('hidden')) renderStaffCal(); }
@@ -899,6 +908,7 @@ async function calSelectBooking(id){
       + '<b>' + who + '</b>　' + slotTime(b.start_slot) + '〜' + slotTime(b.start_slot + b.treatment_slots + b.ems_slots) + '　' + typeLabel[b.booking_type] + (b.menu ? '（' + b.menu + '）' : '') + (b.purpose ? '　【' + b.purpose + '】' : '')
       + '<br><button class="chip" onclick="calCopyBooking()">この予約をコピーして追加</button> '
       + '<button class="chip" onclick="staffCancel(\'' + b.id + '\', this)">キャンセル</button> '
+      + '<button class="chip" onclick="staffNoShow(\'' + b.id + '\')">無断キャンセルにする（回数は戻りません）</button> '
       + '<button class="chip" onclick="document.getElementById(\'calAction\').innerHTML=\'\'">閉じる</button></div>';
   }catch(e){ stMsg(false, '取得失敗：' + e.message); }
 }
