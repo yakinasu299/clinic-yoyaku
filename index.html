@@ -1157,7 +1157,7 @@ async function showPatientHistory(pid, name){
   box.innerHTML = '<p class="meta">読み込み中…</p>';
   try{
     const fromD = new Date(); fromD.setMonth(fromD.getMonth() - 1);
-    const from = fmtDate(fromD) + 'T00:00:00+09:00';
+    const from = fmtDate(fromD);
     const rows = await rest('bookings?select=*&patient_id=eq.' + pid + '&or=(created_at.gte.' + from + ',updated_at.gte.' + from + ')&order=created_at.desc', {}, staffToken);
     const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
     const stLabel = { booked:'予約中', cancelled:'キャンセル済み', visited:'来院済み', no_show:'無断キャンセル' };
