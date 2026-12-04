@@ -174,6 +174,9 @@
   <div class="err" id="stErr"></div>
   <div class="ok" id="stOk"></div>
 </div>
+<div id="bkModal" style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:none;align-items:center;justify-content:center" onclick="if(event.target===this)closeBkPopup()">
+  <div style="background:#fff;border-radius:12px;padding:18px;width:min(92vw,360px);box-shadow:0 8px 30px rgba(0,0,0,.25)"><div id="bkModalBody"></div></div>
+</div>
 
 </main>
 <script>window.__PAGE_MODE='patient';</script>
@@ -598,7 +601,7 @@ async function renderStaffNew(){
       const who = b.patients ? b.patients.name : (b.guest_name || '（名称なし）');
       const stName = (STAFF.find(s=>s.id===b.assigned_staff_id)||{}).name || '';
       const suName = (STAFF.find(s=>s.id===b.setup_staff_id)||{}).name || '';
-      return '<div class="rowline"><span><b>' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '</b>　' + who + '　' + typeLabel[b.booking_type] + (stName ? '（' + stName + '）' : '') + (suName ? '　取り付け：' + suName : '') + (b.purpose ? '　【' + b.purpose + '】' : '') + '</span><span><button class="chip" onclick="confirmBooking(\'' + b.id + '\', this)">確認する</button> <button class="chip" onclick="staffCancel(\'' + b.id + '\', this)">キャンセル</button></span></div>';
+      return '<div class="rowline"><span><b>' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '</b>　' + who + '　' + typeLabel[b.booking_type] + (stName ? '（' + stName + '）' : '') + (suName ? '　取り付け：' + suName : '') + (b.purpose ? '　【' + b.purpose + '】' : '') + '</span><span><button class="chip" onclick="confirmBooking(\'' + b.id + '\', this)">確認する</button></span></div>';
     }).join('');
   }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
 }
@@ -655,7 +658,7 @@ function donut(pct){
 }
 function calHeader(){
   return '<div class="chips" style="margin-bottom:8px">'
-    + ['month','week','day'].map(v=>'<button class="chip' + (calView===v ? ' active' : '') + '" onclick="calView=\'' + v + '\';renderStaffCal()">' + ({month:'月',week:'週',day:'日'})[v] + '</button>').join('')
+    + ['month','day'].map(v=>'<button class="chip' + (calView===v ? ' active' : '') + '" onclick="calView=\'' + v + '\';renderStaffCal()">' + ({month:'月',day:'日'})[v] + '</button>').join('')
     + '</div>';
 }
 async function dayUtil(ds){
@@ -677,7 +680,6 @@ async function dayUtil(ds){
 }
 async function renderStaffCal(){
   if(calView === 'month') return renderCalMonth();
-  if(calView === 'week') return renderCalWeek();
   return renderCalDay();
 }
 const SLOT_PX = 22; // 10分あたりの高さ(px)
@@ -686,8 +688,10 @@ function staffColor(id){ const i = STAFF.findIndex(x=>x.id===id); return STAFF_C
 function tlAxis(start, end){
   const hgt = (end - start + 1) * SLOT_PX;
   let h = '<div style="position:relative;width:44px;flex:none;height:' + hgt + 'px">';
-  const first = Math.ceil(start / 6) * 6;
-  for(let sl=first; sl<=end; sl+=6) h += '<div style="position:absolute;top:' + ((sl - start)*SLOT_PX - 7) + 'px;right:4px;font-size:11px;color:#667">' + slotTime(sl) + '</div>';
+  for(let sl=start; sl<=end; sl++){
+    if(sl % 6 === 0) h += '<div style="position:absolute;top:' + ((sl - start)*SLOT_PX - 7) + 'px;right:4px;font-size:11px;color:#445;font-weight:600">' + slotTime(sl) + '</div>';
+    else h += '<div style="position:absolute;top:' + ((sl - start)*SLOT_PX - 5) + 'px;right:4px;font-size:8px;color:#a8b3a8">' + ((sl % 6) * 10) + '</div>';
+  }
   return h + '</div>';
 }
 function tlBg(start){
@@ -737,19 +741,13 @@ async function renderCalMonth(){
 async function buildWeekGrid(days){
   const rows = await rest('bookings?select=*,patients(name)&status=eq.booked&service_date=gte.' + days[0] + '&service_date=lte.' + days[6] + '&order=start_slot', {}, staffToken);
   const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
-  const utils = {};
-  await Promise.all(days.map(ds=>dayUtil(ds).then(u=>utils[ds] = u.pct)));
-  // 表示範囲：営業時間が基本。時間外の予約があれば、その分だけ前後に広げる
-  let start = null, end = null;
-  const opens = await Promise.all(days.map(ds=>dayOpenRange(ds)));
-  opens.forEach(o=>{ if(o){ start = start === null ? o[0] : Math.min(start, o[0]); end = end === null ? o[1] : Math.max(end, o[1]); } });
-  rows.forEach(b=>{ const sp = bookingSpan(b); start = start === null ? sp[0] : Math.min(start, sp[0]); end = end === null ? sp[1] : Math.max(end, sp[1]); });
-  if(start === null){ start = 6; end = 71; }
+  window._gridBk = {}; rows.forEach(b=>window._gridBk[b.id] = b);
+  const start = 0, end = 77; // 8:00〜21:00 を10分刻みで全部表示
   const hgt = (end - start + 1) * SLOT_PX;
   const today = fmtDate(new Date());
   let html = '<div style="display:flex;gap:4px"><div style="width:44px;flex:none"></div>'
-    + days.map(ds=>{ const d = new Date(ds + 'T00:00:00'); const cnt = rows.filter(b=>b.service_date===ds && calBookingHit(b)).length;
-      return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b><br><span style="color:#667">' + cnt + '件・' + Math.round(utils[ds] || 0) + '%</span></div>'; }).join('') + '</div>';
+    + days.map(ds=>{ const d = new Date(ds + 'T00:00:00');
+      return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b></div>'; }).join('') + '</div>';
   html += '<div style="display:flex;gap:4px">' + tlAxis(start, end);
   days.forEach(ds=>{
     const dayRows = rows.filter(b=>b.service_date===ds && calBookingHit(b));
@@ -762,21 +760,42 @@ async function buildWeekGrid(days){
     });
     const nLanes = Math.max(1, lanes.length);
     const frame = ds === today ? 'outline:2px solid #5b7a5e;outline-offset:-2px;' : '';
-    html += '<div style="position:relative;flex:1;height:' + hgt + 'px;border:1px solid #dde5dd;border-radius:6px;' + frame + tlBg(start) + '">';
+    html += '<div onclick="calGoDay(\'' + ds + '\')" style="position:relative;flex:1;height:' + hgt + 'px;border:1px solid #dde5dd;border-radius:6px;cursor:pointer;' + frame + tlBg(start) + '">';
     placed.forEach(({b, lane})=>{
       const who = b.patients ? b.patients.name : (b.guest_name || '');
       const stName = (STAFF.find(x=>x.id===b.assigned_staff_id)||{}).name || (b.setup_staff_id ? (STAFF.find(x=>x.id===b.setup_staff_id)||{}).name : '');
       const dur = b.treatment_slots + b.ems_slots;
-      html += '<div onclick="calGoDay(\'' + ds + '\')" style="position:absolute;top:' + ((b.start_slot - start)*SLOT_PX + 1) + 'px;height:' + (dur*SLOT_PX - 2) + 'px;left:calc(' + (lane*100/nLanes) + '% + 1px);width:calc(' + (100/nLanes) + '% - 2px);background:' + staffColor(b.assigned_staff_id || b.setup_staff_id) + ';border-radius:4px;padding:1px 3px;font-size:10px;line-height:1.3;overflow:hidden;cursor:pointer;box-sizing:border-box">'
+      html += '<div onclick="event.stopPropagation();showBkPopup(\'' + b.id + '\')" style="position:absolute;top:' + ((b.start_slot - start)*SLOT_PX + 1) + 'px;height:' + (dur*SLOT_PX - 2) + 'px;left:calc(' + (lane*100/nLanes) + '% + 1px);width:calc(' + (100/nLanes) + '% - 2px);background:' + staffColor(b.assigned_staff_id || b.setup_staff_id) + ';border-radius:4px;padding:1px 3px;font-size:10px;line-height:1.3;overflow:hidden;cursor:pointer;box-sizing:border-box">'
         + '<b>' + slotTime(b.start_slot) + '</b> ' + who + '<br>' + stName + ' ' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '<br>【' + b.purpose + '】' : '') + '</div>';
     });
     html += '</div>';
   });
   html += '</div>';
   html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + STAFF.map(st=>'<span style="font-size:11px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + staffColor(st.id) + ';vertical-align:middle"></span> ' + st.name + '</span>').join('') + '</div>';
-  html += '<p class="meta">日付をタップすると、その日の詳細（日表示）が開きます。表示は営業時間が基本で、時間外の予約がある日はその分だけ広がります。今日の列には枠が付きます。</p>';
+  html += '<p class="meta">日付や列をタップすると、その日の詳細（日表示）が開きます。予約をタップすると内容がポップアップで表示されます。今日の列には枠が付きます。</p>';
   return html;
 }
+function showBkPopup(id){
+  const b = (window._gridBk || {})[id];
+  if(!b) return;
+  const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+  const who = b.patients ? b.patients.name : (b.guest_name || '');
+  const stName = (STAFF.find(x=>x.id===b.assigned_staff_id)||{}).name || '';
+  const suName = (STAFF.find(x=>x.id===b.setup_staff_id)||{}).name || '';
+  const end = b.start_slot + b.treatment_slots + b.ems_slots;
+  document.getElementById('bkModalBody').innerHTML =
+    '<div style="font-size:16px;line-height:1.9"><b>' + who + '</b> さん<br>'
+    + jpDate(b.service_date) + '<br>'
+    + slotTime(b.start_slot) + '〜' + slotTime(end) + '<br>'
+    + '内容：' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '（' + b.purpose + '）' : '') + '<br>'
+    + (stName ? '担当：' + stName + '<br>' : '')
+    + (suName && b.booking_type === 'ems_only' ? 'EMS取り付け：' + suName + '<br>' : '')
+    + '</div>'
+    + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn sub" style="flex:1" onclick="closeBkPopup();calGoDay(\'' + b.service_date + '\')">この日の日表示を開く</button>'
+    + '<button class="btn" style="flex:1" onclick="closeBkPopup()">閉じる</button></div>';
+  document.getElementById('bkModal').style.display = 'flex';
+}
+function closeBkPopup(){ document.getElementById('bkModal').style.display = 'none'; }
 async function renderCalWeek(){
   const el = document.getElementById('stCal');
   const base = new Date(calDate + 'T00:00:00');
@@ -794,12 +813,7 @@ async function renderCalDay(){
   try{
     const bookings = await rest('bookings?select=*,patients(name)&service_date=eq.' + calDate + '&status=eq.booked', {}, staffToken);
     const occ = await rest('slot_occupancies?select=*&service_date=eq.' + calDate, {}, staffToken);
-    // 表示範囲：営業時間が基本、時間外の予約があれば広げる
-    let dStart = null, dEnd = null;
-    const dop = await dayOpenRange(calDate);
-    if(dop){ dStart = dop[0]; dEnd = dop[1]; }
-    bookings.forEach(b=>{ const sp = bookingSpan(b); dStart = dStart === null ? sp[0] : Math.min(dStart, sp[0]); dEnd = dEnd === null ? sp[1] : Math.max(dEnd, sp[1]); });
-    if(dStart === null){ dStart = 6; dEnd = 71; }
+    const dStart = 0, dEnd = 77; // 8:00〜21:00 を10分刻みで全部表示
     calDayStart = dStart;
     const dHgt = (dEnd - dStart + 1) * SLOT_PX;
     const byId = {}; bookings.forEach(b=>byId[b.id]=b);
@@ -848,7 +862,8 @@ async function renderCalDay(){
     calSelected = null;
   }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
 }
-let calDayStart = 6;
+function calGoDay(ds){ calDate = ds; calMonth = ds.slice(0,7); calView = 'day'; renderStaffCal(); }
+let calDayStart = 0;
 function tlColClick(ev, col){
   if(ev.target !== col) return;
   const rect = col.getBoundingClientRect();
@@ -1068,21 +1083,21 @@ async function renderAtt(){
     html += '</tr>';
   });
   html += '</table></div>';
-  html += '<label>シフト生成（今月分）</label><button class="btn" onclick="doGenerate()">固定パターン＋休みから今月のシフトを生成</button>';
+
   html += '<label style="margin-top:16px">個別の休み（有休など）</label><div>' + (leaves.length ? leaves.map(l=>{
     const st = STAFF.find(s=>s.id===l.staff_id) || {};
     const t = l.off_type==='full' ? '全日' : l.off_type==='am' ? '午前' : '午後';
     return '<div class="rowline"><span>' + l.leave_date + '　' + (st.name||'') + '　' + t + '（' + (l.leave_kind==='paid' ? '有休' : l.leave_kind) + '）</span><button class="chip" onclick="delLeave(\'' + l.id + '\')">削除</button></div>';
   }).join('') : '<p class="meta">登録なし</p>') + '</div>';
   html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><select id="lvStaff" style="max-width:130px">' + STAFF.map(s=>'<option value="' + s.id + '">' + s.name + '</option>').join('') + '</select><input type="date" id="lvDate" style="max-width:180px"><select id="lvType" style="max-width:110px"><option value="full">全日</option><option value="am">午前</option><option value="pm">午後</option></select><select id="lvKind" style="max-width:120px"><option value="paid">有休</option><option value="other">その他</option></select><button class="chip" onclick="addLeave()">追加</button></div>';
-  html += '<p class="meta">休みの日は患者側の予約枠が自動で閉じます。ルール変更後は「シフト生成」を押してください（手で直したシフトは上書きされません）。</p>';
+  html += '<p class="meta">休みの日は患者側の予約枠が自動で閉じます。固定パターンや休みを変更すると、今月分のシフトは自動で作り直されます（手で直したシフトは上書きされません）。</p>';
   el.innerHTML = html;
 }
 async function setRule(staffId, wd, v){
   try{
     if(v==='work') await rest('staff_weekly_rules?staff_id=eq.' + staffId + '&weekday=eq.' + wd, { method:'DELETE', prefer:'return=minimal' }, staffToken);
     else await rest('staff_weekly_rules', { method:'POST', body:{ staff_id: staffId, weekday: wd, off_type: v }, prefer:'resolution=merge-duplicates,return=minimal' }, staffToken);
-    stMsg(true, '固定パターンを保存しました');
+    await doGenerate();
   }catch(e){ stMsg(false, '保存失敗：' + e.message); }
 }
 async function addLeave(){
@@ -1090,11 +1105,11 @@ async function addLeave(){
   if(!d){ stMsg(false, '日付を選んでください'); return; }
   try{
     await rest('staff_leaves', { method:'POST', body:{ staff_id: document.getElementById('lvStaff').value, leave_date: d, off_type: document.getElementById('lvType').value, leave_kind: document.getElementById('lvKind').value }, prefer:'return=minimal' }, staffToken);
-    stMsg(true, '休みを追加しました'); renderAtt();
+    stMsg(true, '休みを追加しました'); await doGenerate(); renderAtt();
   }catch(e){ stMsg(false, '追加失敗：' + e.message); }
 }
 async function delLeave(id){
-  try{ await rest('staff_leaves?id=eq.' + id, { method:'DELETE', prefer:'return=minimal' }, staffToken); renderAtt(); }
+  try{ await rest('staff_leaves?id=eq.' + id, { method:'DELETE', prefer:'return=minimal' }, staffToken); await doGenerate(); renderAtt(); }
   catch(e){ stMsg(false, '削除失敗：' + e.message); }
 }
 async function doGenerate(){
@@ -1106,7 +1121,7 @@ async function doGenerate(){
 }
 // スタッフログインの自動復帰（端末にログイン状態を保持）
 applyGateMode();
-tryRestoreStaff();
+if(PAGE_MODE !== 'patient') tryRestoreStaff();
 
 async function cancelMine(id, btn){
   if(btn.dataset.armed !== '1'){
