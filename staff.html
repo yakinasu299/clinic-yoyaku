@@ -1086,10 +1086,31 @@ async function searchPatientByCode(){
     stMsg(true, rows[0].name + ' さんのデータを読み込みました');
   }catch(e){ stMsg(false, '検索失敗：' + e.message); }
 }
+let mOutside = false;
+async function refreshMStart(keep){
+  const sel = document.getElementById('mStart'); if(!sel) return;
+  const date = document.getElementById('mDate').value;
+  const cur = keep != null ? keep : (sel.value === '' || sel.value == null ? null : parseInt(sel.value));
+  let ranges = [];
+  try{ ranges = await rpc('open_ranges', { p_date: date }); }catch(e){ ranges = []; }
+  const inH = sl => (ranges || []).some(r=>sl>=r.range_start && sl<=r.range_end);
+  if(!mOutside && cur != null && !inH(cur)){ mOutside = true; return refreshMStart(cur); }
+  const opts = [];
+  for(let sl=0; sl<=77; sl++){
+    if(mOutside) opts.push('<option value="' + sl + '">' + slotTime(sl) + (inH(sl) ? '' : '（時間外）') + '</option>');
+    else if(inH(sl)) opts.push('<option value="' + sl + '">' + slotTime(sl) + '</option>');
+  }
+  sel.innerHTML = opts.join('') || '<option value="">（営業時間の開始時刻がありません）</option>';
+  if(cur != null && [...sel.options].some(o=>o.value !== '' && parseInt(o.value)===cur)) sel.value = cur;
+  const note = document.getElementById('mStartNote');
+  if(note) note.textContent = mOutside ? '時間外を含む、すべての開始時刻から選べます' : ((!ranges || !ranges.length) ? 'この日は休業日です。入れる場合は「時間外」を押してください' : '');
+  const btn = document.getElementById('mOutsideBtn');
+  if(btn){ btn.textContent = mOutside ? '営業時間のみに戻す' : '時間外'; btn.classList.toggle('active', mOutside); }
+}
+function toggleMOutside(){ mOutside = !mOutside; refreshMStart(); }
 function renderManual(){
   const el = document.getElementById('stManual');
   const pf = manualPrefill; manualPrefill = null;
-  const timeOpts = []; for(let s=0;s<=77;s++) timeOpts.push('<option value="' + s + '">' + slotTime(s) + '</option>');
   el.innerHTML = '<h2>手動予約（電話・時間外・休憩中も可）</h2>'
     + '<label>患者IDで検索（入れると自動で読み込みます）</label><div style="display:flex;gap:8px"><input id="mCode" placeholder="例：T001" style="flex:1"><button class="chip" onclick="searchPatientByCode()">検索</button></div>'
     + '<p class="meta" id="mPatientInfo"></p>'
@@ -1098,8 +1119,8 @@ function renderManual(){
     + '<label>種類</label><select id="mType"><option value="treatment">施術のみ</option><option value="ems_only">EMSのみ</option><option value="treatment_ems">施術＋EMS</option></select>'
     + '<label>用途（院内用の枠取りなど）</label><select id="mPurpose"><option value="">通常の予約</option><option>精算用</option><option>契約用</option><option>その他</option></select>'
     + '<label>メニュー</label><select id="mMenu"><option value="">（なし）</option>' + MENUS.map(m=>'<option>' + m + '</option>').join('') + '</select>'
-    + '<label>日付</label><input type="date" id="mDate" value="' + fmtDate(new Date()) + '">'
-    + '<label>開始時刻（8:00〜21:00で選べます）</label><select id="mStart">' + timeOpts.join('') + '</select>'
+    + '<label>日付</label><input type="date" id="mDate" value="' + fmtDate(new Date()) + '" onchange="refreshMStart()">'
+    + '<label>開始時刻（原則は営業時間内）</label><div style="display:flex;gap:8px;align-items:center"><select id="mStart" style="flex:1"></select><button class="chip" id="mOutsideBtn" onclick="toggleMOutside()">時間外</button></div><p class="meta" id="mStartNote"></p>'
     + '<label>施術コマ数／EMSコマ数</label><div style="display:flex;gap:8px"><input type="number" id="mTreat" value="3" min="0" max="12"><input type="number" id="mEms" value="0" min="0" max="6"></div>'
     + '<label>施術担当</label><select id="mStaff">' + STAFF.map(s=>'<option value="' + s.id + '">' + s.name + '</option>').join('') + '</select>'
     + '<label>EMS取り付け担当（EMSのみの場合）</label><select id="mSetup"><option value="">（なし）</option>' + STAFF.map(s=>'<option value="' + s.id + '">' + s.name + '</option>').join('') + '</select>'
@@ -1107,9 +1128,9 @@ function renderManual(){
     + '<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="mTentative" style="width:auto"> 仮予約にする（コース・EMSの回数は消費しません）</label>'
     + '<button class="btn" onclick="doManual()">登録する</button>';
   manualPatientId = null;
+  mOutside = false;
   if(pf){
     if(pf.date) document.getElementById('mDate').value = pf.date;
-    if(pf.startSlot != null) document.getElementById('mStart').value = pf.startSlot;
     if(pf.staffId) document.getElementById('mStaff').value = pf.staffId;
     if(pf.type) document.getElementById('mType').value = pf.type;
     if(pf.menu) document.getElementById('mMenu').value = pf.menu;
@@ -1121,6 +1142,7 @@ function renderManual(){
       rest('patients?select=*&id=eq.' + pf.patientId, {}, staffToken).then(rows=>{ if(rows.length) applyPatientToManual(rows[0]); }).catch(()=>{});
     }
   }
+  refreshMStart(pf && pf.startSlot != null ? pf.startSlot : null);
 }
 async function doManual(){
   try{
