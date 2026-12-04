@@ -175,7 +175,9 @@
 </div>
 
 </main>
+<script>window.__PAGE_MODE='patient';</script>
 <script>
+const PAGE_MODE = window.__PAGE_MODE || 'all'; // ビルド時に index.html=patient / staff.html=staff を注入
 const SB_URL = 'https://pfkhzejekcbzkocorarx.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBma2h6ZWpla2NiemtvY29yYXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMzIwMjgsImV4cCI6MjExMTkwODAyOH0.P9P62vSB_4xK8lo6kT9ZaE9QTiFZO57HC9sIv0NKbBQ';
 // ↑ anon public キー（公開前提のキー）。2027年初頭にレガシーキーが廃止予定のため、その頃に新形式キーへ差し替えること
@@ -186,7 +188,7 @@ const MENUS = ['トリスト矯正','筋膜整体','アフターケア','産後�
 
 async function rpc(name, args, token){
   const res = await fetch(SB_URL + '/rest/v1/rpc/' + name, {
-    method:'POST',
+    method:'POST', cache:'no-store',
     headers:{ 'apikey': SB_KEY, 'Authorization':'Bearer ' + (token || SB_KEY), 'Content-Type':'application/json' },
     body: JSON.stringify(args || {})
   });
@@ -196,7 +198,7 @@ async function rpc(name, args, token){
 }
 async function rest(path, opts, token){
   const res = await fetch(SB_URL + '/rest/v1/' + path, {
-    method:(opts && opts.method) || 'GET',
+    method:(opts && opts.method) || 'GET', cache:'no-store',
     headers:{ 'apikey': SB_KEY, 'Authorization':'Bearer ' + (token || SB_KEY), 'Content-Type':'application/json',
               'Prefer': (opts && opts.prefer) || '' },
     body: opts && opts.body ? JSON.stringify(opts.body) : undefined
@@ -210,13 +212,30 @@ function fmtDate(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padSt
 function jpDate(ds){ const d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + '日月火水木金土'[d.getDay()] + '）'; }
 function show(id){ ['gateCard','homeCard','bookCard','confirmCard','doneCard','mineCard','histCard','staffCard'].forEach(x=>document.getElementById(x).classList.toggle('hidden', x!==id)); window.scrollTo(0,0); }
 function errShow(id, msg){ const e = document.getElementById(id); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+function applyGateMode(){
+  // 患者用ページではスタッフ入口を、スタッフ用ページでは患者入口を出さない
+  if(PAGE_MODE === 'patient'){
+    document.getElementById('gateStaff').style.display = 'none';
+    document.getElementById('gateStaffForm').classList.add('hidden');
+    document.getElementById('gatePatientForm').classList.remove('hidden');
+    document.getElementById('gatePatient').classList.add('active');
+    document.getElementById('gateStaff').classList.remove('active');
+  } else if(PAGE_MODE === 'staff'){
+    document.getElementById('gatePatient').style.display = 'none';
+    document.getElementById('gatePatientForm').classList.add('hidden');
+    document.getElementById('gateStaffForm').classList.remove('hidden');
+    document.getElementById('gateStaff').classList.add('active');
+    document.getElementById('gatePatient').classList.remove('active');
+  }
+}
 function gateTab(t){
+  if(PAGE_MODE !== 'all') return;
   document.getElementById('gatePatient').classList.toggle('active', t==='patient');
   document.getElementById('gateStaff').classList.toggle('active', t==='staff');
   document.getElementById('gatePatientForm').classList.toggle('hidden', t!=='patient');
   document.getElementById('gateStaffForm').classList.toggle('hidden', t!=='staff');
 }
-function logout(){ ME = null; staffToken = null; localStorage.removeItem('clinic_staff_token'); localStorage.removeItem('clinic_staff_refresh'); show('gateCard'); }
+function logout(){ ME = null; staffToken = null; localStorage.removeItem('clinic_staff_token'); localStorage.removeItem('clinic_staff_refresh'); show('gateCard'); applyGateMode(); }
 async function enterStaff(){
   STAFF = await rest('staff?select=*&order=display_order', {}, staffToken);
   show('staffCard');
@@ -324,11 +343,17 @@ function updateMenuNote(){
 }
 function renderStaffChips(){
   const sc = document.getElementById('staffChips');
-  let list = STAFF;
-  if(bk.menu==='鍼灸' || bk.menu==='スポーツ鍼灸') list = STAFF.filter(x=>x.can_acupuncture);
-  if(bk.staffTab && !list.some(x=>x.id===bk.staffTab)) bk.staffTab = null;
+  const acu = (bk.menu==='鍼灸' || bk.menu==='スポーツ鍼灸');
+  const capable = x => !acu || x.can_acupuncture;
+  const tabs = [];
+  const main = STAFF.find(x=>x.id===ME.main_staff_id);
+  if(main && capable(main)) tabs.push({ id: main.id, label: 'メイン：' + main.name });
+  const subIds = (ME.sub_staff_ids && ME.sub_staff_ids.length) ? ME.sub_staff_ids : (ME.sub_staff_id ? [ME.sub_staff_id] : []);
+  subIds.forEach(id=>{ const st = STAFF.find(x=>x.id===id); if(st && capable(st) && !tabs.some(t=>t.id===st.id)) tabs.push({ id: st.id, label: 'サブ：' + st.name }); });
+  STAFF.filter(x=>capable(x) && !tabs.some(t=>t.id===x.id)).forEach(x=>tabs.push({ id: x.id, label: x.name }));
+  if(bk.staffTab && !tabs.some(t=>t.id===bk.staffTab)) bk.staffTab = null;
   sc.innerHTML = '<button class="chip' + (!bk.staffTab ? ' active' : '') + '" onclick="pickStaffTab(null)">おまかせ</button>'
-    + list.map(x=>'<button class="chip' + (bk.staffTab===x.id ? ' active' : '') + '" onclick="pickStaffTab(\'' + x.id + '\')">' + x.name + '</button>').join('');
+    + tabs.map(t=>'<button class="chip' + (bk.staffTab===t.id ? ' active' : '') + '" onclick="pickStaffTab(\'' + t.id + '\')">' + t.label + '</button>').join('');
 }
 function pickStaffTab(id){ bk.staffTab = id; bk.pick = null; renderStaffChips(); renderMatrix(); }
 function pickSlots(el){
@@ -344,7 +369,7 @@ async function showBook(){
     : (ME.course_menu ? [ME.course_menu] : MENUS);
   mc.innerHTML = myMenus.map(m=>'<button class="chip" data-m="' + m + '" onclick="pickMenu(this)">' + m + '</button>').join('');
   bk.menu = (ME.course_menu && myMenus.includes(ME.course_menu)) ? ME.course_menu : myMenus[0];
-  bk.staffTab = null;
+  bk.staffTab = ME.main_staff_id || null; // 基本はメイン担当の枠から表示
   mc.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active', c.dataset.m===bk.menu));
   renderStaffChips();
   updateMenuNote();
@@ -366,9 +391,10 @@ function candidateStaff(){
     return STAFF.filter(s=>s.can_acupuncture);
   }
   const order = [];
-  const main = STAFF.find(s=>s.id===ME.main_staff_id), sub = STAFF.find(s=>s.id===ME.sub_staff_id);
+  const main = STAFF.find(s=>s.id===ME.main_staff_id);
   if(main) order.push(main);
-  if(sub && sub!==main) order.push(sub);
+  const subIds = (ME.sub_staff_ids && ME.sub_staff_ids.length) ? ME.sub_staff_ids : (ME.sub_staff_id ? [ME.sub_staff_id] : []);
+  subIds.forEach(id=>{ const st = STAFF.find(s=>s.id===id); if(st && !order.includes(st)) order.push(st); });
   STAFF.filter(s=>!order.includes(s)).forEach(s=>order.push(s));
   return order;
 }
@@ -451,6 +477,8 @@ async function doBook(){
       document.getElementById('confirmBtn').classList.add('hidden');
     } else if(e.message.includes('menu_not_in_course')){
       errShow('cErr','契約メニュー以外のメニューは、Webからは予約できません。電話・LINEでご相談ください');
+    } else if(e.message.includes('patient_overlap')){
+      errShow('cErr','その時間帯は、すでに別のご予約が入っています');
     } else if(e.message.includes('ems_exhausted')){
       errShow('cErr','EMSの回数を使い切りました。追加はスタッフへお申し出ください');
     } else if(e.message.includes('slot_conflict') || e.message.includes('slot_unavailable')){
@@ -858,15 +886,16 @@ async function doManual(){
 let PATIENTS = [];
 async function renderPatients(){
   const el = document.getElementById('stPat');
-  el.innerHTML = '<h2>患者登録・編集</h2><label>検索（患者ID・氏名・カルテ番号）</label><input id="patQ" placeholder="入力すると絞り込み" oninput="drawPatients()"><div id="patList" style="margin-top:8px"></div><div id="patForm"></div>';
+  el.innerHTML = '<h2>患者登録・編集</h2><label>検索（患者ID・氏名・カルテ番号）</label><input id="patQ" placeholder="入力すると絞り込み" oninput="drawPatients()"><div id="patList" style="margin-top:8px"></div><button class="btn sub" onclick="editPatient(null)">＋ 新規患者を登録</button><div id="patForm"></div>';
   try{ PATIENTS = await rest('patients?select=*&order=patient_code', {}, staffToken); drawPatients(); }
   catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
 }
 function drawPatients(){
   const q = (document.getElementById('patQ').value || '').trim();
-  const rows = PATIENTS.filter(p=>!q || (p.patient_code||'').includes(q) || (p.name||'').includes(q) || (p.chart_number||'').includes(q));
+  if(!q){ document.getElementById('patList').innerHTML = '<p class="meta">患者ID・氏名・カルテ番号で検索すると、該当の患者さんが表示されます</p>'; return; }
+  const rows = PATIENTS.filter(p=>(p.patient_code||'').includes(q) || (p.name||'').includes(q) || (p.chart_number||'').includes(q));
   document.getElementById('patList').innerHTML = rows.slice(0,50).map(p=>'<div class="rowline"><span><b>' + p.patient_code + '</b>　' + p.name + '　' + (p.billing==='course' ? 'コース' + (p.course_menu ? '（' + p.course_menu + '・月' + p.course_per_month + '）' : '') : '自費') + (p.ems_enabled ? '　EMS残' + p.ems_remaining : '') + '</span><button class="chip" onclick="editPatient(\'' + p.id + '\')">編集</button></div>').join('')
-    + '<button class="btn sub" onclick="editPatient(null)">＋ 新規患者を登録</button>';
+    + (rows.length ? '' : '<p class="meta">該当する患者さんがいません</p>');
 }
 function staffOpts(sel){ return STAFF.map(s=>'<option value="' + s.id + '"' + (s.id===sel ? ' selected' : '') + '>' + s.name + '</option>').join(''); }
 function editPatient(id){
@@ -886,7 +915,7 @@ function editPatient(id){
     + '<label>EMSコース総回数／残回数</label><div style="display:flex;gap:8px"><input type="number" id="pf_ems_total" value="' + (p.ems_course_total ?? '') + '" placeholder="50/25/10"><input type="number" id="pf_ems_rem" value="' + (p.ems_remaining ?? '') + '"></div>'
     + '<label>患者画面で選べるメニュー（複数可）</label><div id="pf_menus" style="display:flex;flex-wrap:wrap;gap:6px">' + MENUS.map(m=>'<label style="display:inline-flex;align-items:center;gap:4px;border:1px solid #cfdccf;border-radius:999px;padding:4px 10px;font-size:13px"><input type="checkbox" value="' + m + '" style="width:auto"> ' + m + '</label>').join('') + '</div><p class="meta">未設定の患者さんには、契約メニュー（コース）または全メニューが表示されます</p>'
     + '<label>メイン施術者</label><select id="pf_main"><option value="">（なし）</option>' + staffOpts(p.main_staff_id) + '</select>'
-    + '<label>サブ施術者</label><select id="pf_sub"><option value="">（なし）</option>' + staffOpts(p.sub_staff_id) + '</select>'
+    + '<label>サブ施術者（複数可）</label><div id="pf_subs" style="display:flex;flex-wrap:wrap;gap:6px">' + STAFF.map(x=>{ const subs = (p.sub_staff_ids && p.sub_staff_ids.length) ? p.sub_staff_ids : (p.sub_staff_id ? [p.sub_staff_id] : []); return '<label style="display:inline-flex;align-items:center;gap:4px;border:1px solid #cfdccf;border-radius:999px;padding:4px 10px;font-size:13px"><input type="checkbox" value="' + x.id + '"' + (subs.includes(x.id) ? ' checked' : '') + ' style="width:auto"> ' + x.name + '</label>'; }).join('') + '</div>'
     + '<button class="btn" onclick="savePatient(' + (id ? '\'' + id + '\'' : 'null') + ')">保存する</button>';
   f.scrollIntoView({ behavior:'smooth' });
   if(id){
@@ -912,7 +941,8 @@ async function savePatient(id){
     ems_course_total: document.getElementById('pf_ems_total').value ? parseInt(document.getElementById('pf_ems_total').value) : null,
     ems_remaining: document.getElementById('pf_ems_rem').value ? parseInt(document.getElementById('pf_ems_rem').value) : null,
     main_staff_id: document.getElementById('pf_main').value || null,
-    sub_staff_id: document.getElementById('pf_sub').value || null
+    sub_staff_ids: [...document.querySelectorAll('#pf_subs input[type=checkbox]:checked')].map(cb=>cb.value),
+    sub_staff_id: ([...document.querySelectorAll('#pf_subs input[type=checkbox]:checked')].map(cb=>cb.value)[0] || null)
   };
   try{
     let pid = id;
@@ -982,6 +1012,7 @@ async function doGenerate(){
   catch(e){ stMsg(false, '生成失敗：' + e.message); }
 }
 // スタッフログインの自動復帰（端末にログイン状態を保持）
+applyGateMode();
 tryRestoreStaff();
 
 async function cancelMine(id, btn){

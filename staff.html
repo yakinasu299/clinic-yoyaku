@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>横浜文庫鍼灸院・整体院 予約</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; margin:0; background:#f6f3ec; color:#2e2a24; }
+  header { background:#5b7a5e; color:#fff; padding:14px 16px; }
+  header h1 { font-size:17px; margin:0; }
+  header p { margin:2px 0 0; font-size:12px; opacity:.85; }
+  main { max-width:760px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:14px; padding:18px; margin-bottom:14px; box-shadow:0 1px 4px rgba(60,50,30,.08); }
+  h2 { font-size:15px; margin:0 0 12px; }
+  label { display:block; font-size:13px; color:#6b6455; margin:12px 0 5px; }
+  input, select { width:100%; padding:11px; border:1px solid #d8d2c2; border-radius:9px; font-size:15px; background:#fff; }
+  .btn { display:block; width:100%; padding:13px; border:none; border-radius:10px; background:#5b7a5e; color:#fff; font-size:15px; cursor:pointer; margin-top:14px; }
+  .btn.sub { background:#e9e4d4; color:#4c4636; }
+  .btn.danger { background:#b3554d; }
+  .btn:disabled { opacity:.5; }
+  .chips { display:flex; gap:7px; flex-wrap:wrap; }
+  .chip { padding:8px 13px; border-radius:999px; border:1px solid #cfc8b2; background:#fff; font-size:13px; cursor:pointer; }
+  .chip.active { background:#5b7a5e; color:#fff; border-color:#5b7a5e; }
+  .meta { font-size:12px; color:#8a8271; margin-top:8px; line-height:1.6; }
+  .err { background:#fbeae8; color:#93322b; border-radius:9px; padding:10px 12px; font-size:13px; margin-top:10px; display:none; }
+  .ok { background:#e8f1e6; color:#3c5a3c; border-radius:9px; padding:10px 12px; font-size:13px; margin-top:10px; display:none; }
+  .hidden { display:none !important; }
+  .bigbtn { display:block; width:100%; padding:20px; font-size:16px; border-radius:12px; border:1px solid #d8d2c2; background:#fdfcf8; cursor:pointer; margin-top:10px; text-align:center; }
+  .rowline { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px dashed #e3ddcc; font-size:14px; flex-wrap:wrap; }
+  .rowline:last-child { border-bottom:none; }
+  .mx { overflow-x:auto; }
+  .mx table { border-collapse:collapse; min-width:560px; width:100%; }
+  .mx th, .mx td { border:1px solid #e0dac8; padding:5px 3px; text-align:center; font-size:12px; }
+  .mx td.slot { cursor:pointer; font-size:15px; color:#5b7a5e; font-weight:bold; }
+  .mx td.slot:hover { background:#eef3ec; }
+  .mx td.no { color:#c9c2ae; background:#faf8f2; }
+  .tt { overflow-x:auto; }
+  .tt table { border-collapse:collapse; width:100%; min-width:520px; }
+  .tt th, .tt td { border:1px solid #e0dac8; padding:4px 6px; font-size:12px; text-align:left; }
+  .tt td.time { white-space:nowrap; color:#8a8271; width:52px; }
+  .seg-t { background:#dcead9; } .seg-e { background:#f6e7c3; } .seg-s { background:#dde6f2; }
+  .tabs { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:12px; }
+  .logout { float:right; font-size:12px; background:none; border:none; color:#fff; text-decoration:underline; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>横浜文庫鍼灸院・整体院 予約</h1>
+  <p>金沢文庫駅 徒歩1分</p>
+</header>
+<main>
+
+<!-- 入口 -->
+<div class="card" id="gateCard">
+  <h2>ログイン</h2>
+  <div class="chips" style="margin-bottom:6px">
+    <button class="chip active" id="gatePatient" onclick="gateTab('patient')">患者さま</button>
+    <button class="chip" id="gateStaff" onclick="gateTab('staff')">スタッフ</button>
+  </div>
+  <div id="gatePatientForm">
+    <label>患者ID</label>
+    <input id="pCode" placeholder="例：T001" autocomplete="username">
+    <label>名字</label>
+    <input id="pName" placeholder="例：テスト">
+    <button class="btn" onclick="patientLogin()">ログイン</button>
+    <div class="err" id="pErr"></div>
+    <p class="meta">初回の方は、院の初回申込フォームからお申し込みください。スタッフが確認のうえメールでご連絡し、患者IDをお渡しします。</p>
+  </div>
+  <div id="gateStaffForm" class="hidden">
+    <label>メールアドレス</label>
+    <input id="sEmail" type="email" autocomplete="username">
+    <label>パスワード</label>
+    <input id="sPass" type="password" autocomplete="current-password">
+    <button class="btn" onclick="staffLogin()">ログイン</button>
+    <div class="err" id="sErr"></div>
+  </div>
+</div>
+
+<!-- 患者ホーム -->
+<div class="card hidden" id="homeCard">
+  <button class="logout" style="color:#5b7a5e" onclick="logout()">ログアウト</button>
+  <h2 id="homeTitle">ようこそ</h2>
+  <div id="homeInfo" style="font-size:14px;line-height:1.8"></div>
+  <div id="homeNext" style="margin-top:10px"></div>
+  <button class="bigbtn" onclick="showBook()">📅 予約する</button>
+  <button class="bigbtn" onclick="showMine()">📖 予約確認・変更・キャンセル</button>
+  <button class="bigbtn" onclick="showHistory()">🕘 予約の履歴</button>
+</div>
+
+<!-- 患者：予約フロー -->
+<div class="card hidden" id="bookCard">
+  <h2>予約する</h2>
+  <label>予約の種類</label>
+  <div class="chips" id="typeChips">
+    <button class="chip active" data-t="treatment" onclick="pickType(this)">施術のみ</button>
+    <button class="chip" data-t="ems_only" onclick="pickType(this)">EMSのみ</button>
+    <button class="chip" data-t="treatment_ems" onclick="pickType(this)">施術＋EMS</button>
+  </div>
+  <div id="menuBlock">
+    <label>メニュー</label>
+    <div class="chips" id="menuChips"></div>
+    <p class="meta" id="menuNote"></p>
+  </div>
+  <div id="staffTabBlock">
+    <label>担当者（タブで切り替え）</label>
+    <div class="chips" id="staffChips"></div>
+  </div>
+  <div id="selfPayBlock" class="hidden">
+    <label>施術時間（自費）</label>
+    <div class="chips" id="slotChips"></div>
+    <p class="meta" id="amountNote"></p>
+  </div>
+  <label>日時（○をタップ）</label>
+  <div class="mx" id="matrixArea"><p class="meta">読み込み中…</p></div>
+  <div class="err" id="bErr"></div>
+  <button class="btn sub" onclick="goHome()">ホームに戻る</button>
+</div>
+
+<!-- 患者：確認画面 -->
+<div class="card hidden" id="confirmCard">
+  <h2>この内容で予約しますか？</h2>
+  <div id="confirmBody" style="font-size:15px;line-height:1.9"></div>
+  <div class="err" id="cErr"></div>
+  <div id="extraBranch" class="hidden">
+    <p style="font-size:14px;line-height:1.7">今月のコース回数を使い切りました。どうしますか？</p>
+    <button class="btn" onclick="bookExtra()">自費の追加回数として予約する</button>
+    <button class="btn sub" onclick="goHome()">電話・LINEで相談する</button>
+  </div>
+  <button class="btn" id="confirmBtn" onclick="doBook()">予約する</button>
+  <button class="btn sub" onclick="showBook()">戻る</button>
+</div>
+
+<!-- 患者：完了 -->
+<div class="card hidden" id="doneCard">
+  <h2>予約が完了しました</h2>
+  <div id="doneBody" style="font-size:15px;line-height:1.9"></div>
+  <button class="btn" onclick="showMine()">予約を確認する</button>
+  <button class="btn sub" onclick="goHome()">ホームに戻る</button>
+</div>
+
+<!-- 患者：自分の予約 -->
+<div class="card hidden" id="mineCard">
+  <h2>予約確認・変更・キャンセル</h2>
+  <div id="mineList"></div>
+  <p class="meta">日時の変更は、キャンセルしてから取り直してください。</p>
+  <button class="btn sub" onclick="goHome()">ホームに戻る</button>
+</div>
+
+<!-- 患者：予約の履歴 -->
+<div class="card hidden" id="histCard">
+  <h2>予約の履歴</h2>
+  <div id="histList"></div>
+  <button class="btn sub" onclick="goHome()">ホームに戻る</button>
+</div>
+
+<!-- スタッフ画面 -->
+<div class="card hidden" id="staffCard">
+  <button class="logout" style="color:#5b7a5e" onclick="logout()">ログアウト</button>
+  <h2>スタッフ画面</h2>
+  <div class="tabs">
+    <button class="chip active" data-st="new" onclick="staffTab(this)">新規予約の確認</button>
+    <button class="chip" data-st="cal" onclick="staffTab(this)">予約カレンダー</button>
+    <button class="chip" data-st="manual" onclick="staffTab(this)">手動予約</button>
+    <button class="chip" data-st="pat" onclick="staffTab(this)">患者登録・編集</button>
+    <button class="chip" data-st="att" onclick="staffTab(this)">勤怠・シフト</button>
+  </div>
+  <div id="stNew"></div>
+  <div id="stCal" class="hidden"></div>
+  <div id="stManual" class="hidden"></div>
+  <div id="stPat" class="hidden"></div>
+  <div id="stAtt" class="hidden"></div>
+  <div class="err" id="stErr"></div>
+  <div class="ok" id="stOk"></div>
+</div>
+
+</main>
+<script>window.__PAGE_MODE='staff';</script>
+<script>
+const PAGE_MODE = window.__PAGE_MODE || 'all'; // ビルド時に index.html=patient / staff.html=staff を注入
+const SB_URL = 'https://pfkhzejekcbzkocorarx.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBma2h6ZWpla2NiemtvY29yYXJ4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMzIwMjgsImV4cCI6MjExMTkwODAyOH0.P9P62vSB_4xK8lo6kT9ZaE9QTiFZO57HC9sIv0NKbBQ';
+// ↑ anon public キー（公開前提のキー）。2027年初頭にレガシーキーが廃止予定のため、その頃に新形式キーへ差し替えること
+let staffToken = null;
+let ME = null; // 患者情報
+let STAFF = []; // スタッフマスタ（id, name, orders, flags）
+const MENUS = ['トリスト矯正','筋膜整体','アフターケア','産後ケア','鍼灸','スポーツ鍼灸'];
+
+async function rpc(name, args, token){
+  const res = await fetch(SB_URL + '/rest/v1/rpc/' + name, {
+    method:'POST', cache:'no-store',
+    headers:{ 'apikey': SB_KEY, 'Authorization':'Bearer ' + (token || SB_KEY), 'Content-Type':'application/json' },
+    body: JSON.stringify(args || {})
+  });
+  const data = await res.json().catch(()=>null);
+  if(!res.ok){ const m = (data && (data.message || data.hint)) || ('HTTP ' + res.status); throw new Error(m); }
+  return data;
+}
+async function rest(path, opts, token){
+  const res = await fetch(SB_URL + '/rest/v1/' + path, {
+    method:(opts && opts.method) || 'GET', cache:'no-store',
+    headers:{ 'apikey': SB_KEY, 'Authorization':'Bearer ' + (token || SB_KEY), 'Content-Type':'application/json',
+              'Prefer': (opts && opts.prefer) || '' },
+    body: opts && opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  const data = await res.json().catch(()=>null);
+  if(!res.ok){ const m = (data && (data.message || data.hint)) || ('HTTP ' + res.status); throw new Error(m); }
+  return data;
+}
+function slotTime(s){ const m = 8*60 + s*10; return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); }
+function fmtDate(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function jpDate(ds){ const d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + '日月火水木金土'[d.getDay()] + '）'; }
+function show(id){ ['gateCard','homeCard','bookCard','confirmCard','doneCard','mineCard','histCard','staffCard'].forEach(x=>document.getElementById(x).classList.toggle('hidden', x!==id)); window.scrollTo(0,0); }
+function errShow(id, msg){ const e = document.getElementById(id); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+function applyGateMode(){
+  // 患者用ページではスタッフ入口を、スタッフ用ページでは患者入口を出さない
+  if(PAGE_MODE === 'patient'){
+    document.getElementById('gateStaff').style.display = 'none';
+    document.getElementById('gateStaffForm').classList.add('hidden');
+    document.getElementById('gatePatientForm').classList.remove('hidden');
+    document.getElementById('gatePatient').classList.add('active');
+    document.getElementById('gateStaff').classList.remove('active');
+  } else if(PAGE_MODE === 'staff'){
+    document.getElementById('gatePatient').style.display = 'none';
+    document.getElementById('gatePatientForm').classList.add('hidden');
+    document.getElementById('gateStaffForm').classList.remove('hidden');
+    document.getElementById('gateStaff').classList.add('active');
+    document.getElementById('gatePatient').classList.remove('active');
+  }
+}
+function gateTab(t){
+  if(PAGE_MODE !== 'all') return;
+  document.getElementById('gatePatient').classList.toggle('active', t==='patient');
+  document.getElementById('gateStaff').classList.toggle('active', t==='staff');
+  document.getElementById('gatePatientForm').classList.toggle('hidden', t!=='patient');
+  document.getElementById('gateStaffForm').classList.toggle('hidden', t!=='staff');
+}
+function logout(){ ME = null; staffToken = null; localStorage.removeItem('clinic_staff_token'); localStorage.removeItem('clinic_staff_refresh'); show('gateCard'); applyGateMode(); }
+async function enterStaff(){
+  STAFF = await rest('staff?select=*&order=display_order', {}, staffToken);
+  show('staffCard');
+  renderStaffNew();
+}
+async function tryRestoreStaff(){
+  const rt = localStorage.getItem('clinic_staff_refresh');
+  if(!rt) return;
+  try{
+    const res = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
+      method:'POST', headers:{ 'apikey': SB_KEY, 'Content-Type':'application/json' },
+      body: JSON.stringify({ refresh_token: rt })
+    });
+    const data = await res.json().catch(()=>null);
+    if(!res.ok || !data.access_token) throw new Error('expired');
+    staffToken = data.access_token;
+    localStorage.setItem('clinic_staff_token', staffToken);
+    if(data.refresh_token) localStorage.setItem('clinic_staff_refresh', data.refresh_token);
+    await enterStaff();
+  }catch(e){ localStorage.removeItem('clinic_staff_refresh'); localStorage.removeItem('clinic_staff_token'); }
+}
+
+/* ================= 患者側 ================= */
+async function loadStaffAnon(){
+  if(STAFF.length) return;
+  STAFF = await rpc('staff_directory', {}).catch(()=>[]);
+}
+async function patientLogin(){
+  errShow('pErr','');
+  const code = document.getElementById('pCode').value.trim();
+  const fam = document.getElementById('pName').value.trim();
+  if(!code || !fam){ errShow('pErr','患者IDと名字を入力してください'); return; }
+  try{
+    const rows = await rpc('verify_patient', { p_patient_code: code, p_family_name: fam });
+    if(!rows || !rows.length){ errShow('pErr','患者IDと名字が一致しませんでした。ご確認ください'); return; }
+    ME = Object.assign(rows[0], { code, fam });
+    await loadStaffAnon().catch(()=>{});
+    renderHome();
+  }catch(e){ errShow('pErr','ログインに失敗しました：' + e.message); }
+}
+async function renderHome(){
+  document.getElementById('homeTitle').textContent = ME.name + ' さん';
+  let info = '';
+  if(ME.billing === 'course'){
+    let rem = null;
+    try{ rem = await rpc('course_remaining', { p_patient_id: ME.patient_id, p_target: fmtDate(new Date()) }); }catch(e){}
+    info += '定額コース' + (ME.course_menu ? '（' + ME.course_menu + '）' : '') + '　今月の残り：' + (rem === null ? '―' : rem + ' 回') + '<br>';
+  } else {
+    info += '料金種別：自費<br>';
+  }
+  if(ME.ems_enabled) info += 'EMS残り回数：' + ME.ems_remaining + ' 回';
+  document.getElementById('homeInfo').innerHTML = info;
+  show('homeCard');
+  // 直近の予約
+  const nx = document.getElementById('homeNext');
+  nx.innerHTML = '';
+  try{
+    const rows = await rpc('my_bookings', { p_patient_code: ME.code, p_family_name: ME.fam });
+    const today = fmtDate(new Date());
+    const next = (rows || []).find(b=>b.status==='booked' && b.service_date >= today);
+    if(next){
+      const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+      const end = next.start_slot + next.treatment_slots + next.ems_slots;
+      nx.innerHTML = '<div style="background:#eef5ee;border:1px solid #b9d2ba;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.7">'
+        + '<b>直近のご予約</b><br>' + jpDate(next.service_date) + ' ' + slotTime(next.start_slot) + '〜' + slotTime(end)
+        + '　' + typeLabel[next.booking_type] + (next.menu ? '（' + next.menu + '）' : '') + (next.staff_name ? '　担当：' + next.staff_name : '')
+        + '</div>';
+    }
+  }catch(e){}
+}
+function goHome(){ renderHome(); }
+
+/* ---------- 予約フロー ---------- */
+let bk = { type:'treatment', menu:null, selfSlots:3, pick:null, staffTab:null };
+function isSelfPayNow(){
+  if(bk.type==='ems_only') return false;
+  if(ME.billing==='self_pay') return true;
+  // コース患者が契約メニュー以外を選んだら自費扱い
+  return ME.billing==='course' && !!bk.menu && !!ME.course_menu && bk.menu!==ME.course_menu;
+}
+function refreshSelfPayBlock(){
+  document.getElementById('selfPayBlock').classList.toggle('hidden', !isSelfPayNow());
+}
+function pickType(el){
+  document.querySelectorAll('#typeChips .chip').forEach(c=>c.classList.toggle('active', c===el));
+  bk.type = el.dataset.t; bk.pick = null;
+  document.getElementById('menuBlock').classList.toggle('hidden', bk.type==='ems_only');
+  document.getElementById('staffTabBlock').classList.toggle('hidden', bk.type==='ems_only');
+  refreshSelfPayBlock();
+  renderMatrix();
+}
+function pickMenu(el){
+  document.querySelectorAll('#menuChips .chip').forEach(c=>c.classList.toggle('active', c===el));
+  bk.menu = el.dataset.m; bk.pick = null;
+  renderStaffChips();
+  refreshSelfPayBlock();
+  updateMenuNote();
+  renderMatrix();
+}
+function updateMenuNote(){
+  const acu = STAFF.filter(x=>x.can_acupuncture).map(x=>x.name).join('・');
+  document.getElementById('menuNote').textContent =
+    (bk.menu==='鍼灸' || bk.menu==='スポーツ鍼灸') ? '鍼灸は ' + acu + ' のみ対応のため、対応できる担当の空きだけが表示されます' + (bk.menu==='スポーツ鍼灸' ? '。スポーツ鍼灸の料金は画面に表示されません' : '') :
+    (ME.billing==='course' && bk.menu!==ME.course_menu ? '契約メニュー以外は自費扱いです（3〜6コマから選べます）' : '');
+}
+function renderStaffChips(){
+  const sc = document.getElementById('staffChips');
+  const acu = (bk.menu==='鍼灸' || bk.menu==='スポーツ鍼灸');
+  const capable = x => !acu || x.can_acupuncture;
+  const tabs = [];
+  const main = STAFF.find(x=>x.id===ME.main_staff_id);
+  if(main && capable(main)) tabs.push({ id: main.id, label: 'メイン：' + main.name });
+  const subIds = (ME.sub_staff_ids && ME.sub_staff_ids.length) ? ME.sub_staff_ids : (ME.sub_staff_id ? [ME.sub_staff_id] : []);
+  subIds.forEach(id=>{ const st = STAFF.find(x=>x.id===id); if(st && capable(st) && !tabs.some(t=>t.id===st.id)) tabs.push({ id: st.id, label: 'サブ：' + st.name }); });
+  STAFF.filter(x=>capable(x) && !tabs.some(t=>t.id===x.id)).forEach(x=>tabs.push({ id: x.id, label: x.name }));
+  if(bk.staffTab && !tabs.some(t=>t.id===bk.staffTab)) bk.staffTab = null;
+  sc.innerHTML = '<button class="chip' + (!bk.staffTab ? ' active' : '') + '" onclick="pickStaffTab(null)">おまかせ</button>'
+    + tabs.map(t=>'<button class="chip' + (bk.staffTab===t.id ? ' active' : '') + '" onclick="pickStaffTab(\'' + t.id + '\')">' + t.label + '</button>').join('');
+}
+function pickStaffTab(id){ bk.staffTab = id; bk.pick = null; renderStaffChips(); renderMatrix(); }
+function pickSlots(el){
+  document.querySelectorAll('#slotChips .chip').forEach(c=>c.classList.toggle('active', c===el));
+  bk.selfSlots = parseInt(el.dataset.n); bk.pick = null;
+  document.getElementById('amountNote').textContent = bk.selfSlots + 'コマ（' + (bk.selfSlots*10) + '分）';
+  renderMatrix();
+}
+async function showBook(){
+  // メニューチップ：スタッフが設定した「選べるメニュー」だけを出す
+  const mc = document.getElementById('menuChips');
+  const myMenus = (ME.selectable_menus && ME.selectable_menus.length) ? ME.selectable_menus
+    : (ME.course_menu ? [ME.course_menu] : MENUS);
+  mc.innerHTML = myMenus.map(m=>'<button class="chip" data-m="' + m + '" onclick="pickMenu(this)">' + m + '</button>').join('');
+  bk.menu = (ME.course_menu && myMenus.includes(ME.course_menu)) ? ME.course_menu : myMenus[0];
+  bk.staffTab = ME.main_staff_id || null; // 基本はメイン担当の枠から表示
+  mc.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active', c.dataset.m===bk.menu));
+  renderStaffChips();
+  updateMenuNote();
+  const sc = document.getElementById('slotChips');
+  sc.innerHTML = [3,4,5,6].map(n=>'<button class="chip' + (n===3?' active':'') + '" data-n="' + n + '" onclick="pickSlots(this)">' + n + 'コマ</button>').join('');
+  document.getElementById('amountNote').textContent = '3コマ（30分）';
+  refreshSelfPayBlock();
+  document.getElementById('menuBlock').classList.toggle('hidden', bk.type==='ems_only');
+  document.getElementById('staffTabBlock').classList.toggle('hidden', bk.type==='ems_only');
+  show('bookCard');
+  renderMatrix();
+}
+function candidateStaff(){
+  if(bk.staffTab){
+    const one = STAFF.find(s=>s.id===bk.staffTab);
+    return one ? [one] : [];
+  }
+  if(bk.menu==='鍼灸' || bk.menu==='スポーツ鍼灸'){
+    return STAFF.filter(s=>s.can_acupuncture);
+  }
+  const order = [];
+  const main = STAFF.find(s=>s.id===ME.main_staff_id);
+  if(main) order.push(main);
+  const subIds = (ME.sub_staff_ids && ME.sub_staff_ids.length) ? ME.sub_staff_ids : (ME.sub_staff_id ? [ME.sub_staff_id] : []);
+  subIds.forEach(id=>{ const st = STAFF.find(s=>s.id===id); if(st && !order.includes(st)) order.push(st); });
+  STAFF.filter(s=>!order.includes(s)).forEach(s=>order.push(s));
+  return order;
+}
+async function renderMatrix(){
+  const area = document.getElementById('matrixArea');
+  area.innerHTML = '<p class="meta">読み込み中…</p>';
+  errShow('bErr','');
+  const treat = bk.type==='ems_only' ? 0 : (isSelfPayNow() ? bk.selfSlots : ME.treatment_slots);
+  const ems = bk.type==='treatment' ? 0 : ME.ems_slots;
+  const cands = candidateStaff();
+  const days = [];
+  for(let i=0;i<14;i++){ const d = new Date(); d.setDate(d.getDate()+i); days.push(d); }
+  // day -> Map(startSlot -> staff)
+  const avail = {};
+  try{
+    for(const d of days){
+      const ds = fmtDate(d); avail[ds] = new Map();
+      if(bk.type==='ems_only'){
+        const rows = await rpc('available_starts_ems_only', { p_date: ds, p_ems_slots: ems });
+        (rows||[]).forEach(r=>{ if(!avail[ds].has(r.start_slot)) avail[ds].set(r.start_slot, { setup:r.setup_staff_id }); });
+      } else {
+        for(const st of cands){
+          const rows = await rpc('available_starts_treatment', { p_date: ds, p_staff_id: st.id, p_treatment_slots: treat, p_ems_slots: ems });
+          (rows||[]).forEach(r=>{ if(!avail[ds].has(r.start_slot)) avail[ds].set(r.start_slot, { staff: st.id }); });
+        }
+      }
+    }
+  }catch(e){ area.innerHTML = '<p class="meta">空き状況の取得に失敗しました</p>'; return; }
+  const starts = new Set();
+  Object.values(avail).forEach(m=>m.forEach((v,k)=>starts.add(k)));
+  const sorted = [...starts].sort((a,b)=>a-b);
+  if(!sorted.length){ area.innerHTML = '<p class="meta">2週間以内に空きがありません</p>'; return; }
+  let html = '<table><tr><th>時刻</th>' + days.map(d=>'<th>' + jpDate(fmtDate(d)) + '</th>').join('') + '</tr>';
+  sorted.forEach(s=>{
+    html += '<tr><td>' + slotTime(s) + '</td>';
+    days.forEach(d=>{
+      const ds = fmtDate(d); const hit = avail[ds].get(s);
+      if(hit) html += '<td class="slot" onclick="pickCell(\'' + ds + '\',' + s + ')">○</td>';
+      else html += '<td class="no">×</td>';
+    });
+    html += '</tr>';
+  });
+  area.innerHTML = html + '</table>';
+  bk._avail = avail;
+}
+function pickCell(ds, s){
+  const hit = bk._avail[ds].get(s);
+  bk.pick = { date: ds, slot: s, staff: hit.staff || null, setup: hit.setup || null };
+  const treat = bk.type==='ems_only' ? 0 : (isSelfPayNow() ? bk.selfSlots : ME.treatment_slots);
+  const ems = bk.type==='treatment' ? 0 : ME.ems_slots;
+  const endSlot = s + treat + ems;
+  const staffName = bk.pick.staff ? (STAFF.find(x=>x.id===bk.pick.staff)||{}).name : '';
+  const setupName = bk.pick.setup ? (STAFF.find(x=>x.id===bk.pick.setup)||{}).name : '';
+  const typeLabel = { treatment:'施術のみ', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' }[bk.type];
+  let body = jpDate(ds) + ' ' + slotTime(s) + '〜' + slotTime(endSlot) + '<br>' + typeLabel;
+  if(bk.type!=='ems_only') body += '（' + bk.menu + '）　担当：' + staffName;
+  if(bk.type==='ems_only') body += '　取り付け：' + setupName;
+  if(isSelfPayNow()) body += '<br>自費（' + treat + 'コマ）';
+  document.getElementById('confirmBody').innerHTML = body;
+  errShow('cErr','');
+  document.getElementById('extraBranch').classList.add('hidden');
+  document.getElementById('confirmBtn').classList.remove('hidden');
+  show('confirmCard');
+}
+async function doBook(){
+  errShow('cErr','');
+  try{
+    const id = await rpc('create_booking_patient', {
+      p_patient_code: ME.code, p_family_name: ME.fam, p_booking_type: bk.type,
+      p_date: bk.pick.date, p_start_slot: bk.pick.slot, p_staff_id: bk.pick.staff,
+      p_self_pay_slots: isSelfPayNow() ? bk.selfSlots : null,
+      p_menu: bk.type==='ems_only' ? null : bk.menu
+    });
+    document.getElementById('doneBody').innerHTML = document.getElementById('confirmBody').innerHTML;
+    show('doneCard');
+  }catch(e){
+    if(e.message.includes('course_exhausted')){
+      const treat = ME.treatment_slots;
+      document.getElementById('extraBranch').classList.remove('hidden');
+      document.getElementById('confirmBtn').classList.add('hidden');
+    } else if(e.message.includes('menu_not_in_course')){
+      errShow('cErr','契約メニュー以外のメニューは、Webからは予約できません。電話・LINEでご相談ください');
+    } else if(e.message.includes('patient_overlap')){
+      errShow('cErr','その時間帯は、すでに別のご予約が入っています');
+    } else if(e.message.includes('ems_exhausted')){
+      errShow('cErr','EMSの回数を使い切りました。追加はスタッフへお申し出ください');
+    } else if(e.message.includes('slot_conflict') || e.message.includes('slot_unavailable')){
+      errShow('cErr','その枠は今うまってしまいました。別の日時をお選びください');
+    } else {
+      errShow('cErr','予約できませんでした：' + e.message);
+    }
+  }
+}
+async function bookExtra(){
+  errShow('cErr','');
+  try{
+    await rpc('create_booking_extra', {
+      p_patient_code: ME.code, p_family_name: ME.fam, p_booking_type: bk.type,
+      p_date: bk.pick.date, p_start_slot: bk.pick.slot, p_staff_id: bk.pick.staff
+    });
+    document.getElementById('doneBody').innerHTML = document.getElementById('confirmBody').innerHTML + '<br>（自費の追加回数として予約）';
+    show('doneCard');
+  }catch(e){
+    if(e.message.includes('slot_conflict')) errShow('cErr','その枠は今うまってしまいました。別の日時をお選びください');
+    else errShow('cErr','予約できませんでした：' + e.message);
+  }
+}
+async function showMine(){
+  const list = document.getElementById('mineList');
+  list.innerHTML = '<p class="meta">読み込み中…</p>';
+  show('mineCard');
+  try{
+    const rows = await rpc('my_bookings', { p_patient_code: ME.code, p_family_name: ME.fam });
+    if(!rows || !rows.length){ list.innerHTML = '<p class="meta">予約はありません</p>'; return; }
+    const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+    const stLabel = { booked:'予約済み', cancelled:'キャンセル済み', visited:'来院済み', no_show:'無断キャンセル' };
+    list.innerHTML = rows.map(b=>{
+      const end = b.start_slot + b.treatment_slots + b.ems_slots;
+      let line = '<b>' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end) + '</b>　' + typeLabel[b.booking_type];
+      if(b.menu) line += '（' + b.menu + '）';
+      if(b.staff_name) line += '　担当：' + b.staff_name;
+      if(b.setup_staff_name) line += '　取り付け：' + b.setup_staff_name;
+      if(b.is_extra_self_pay) line += '　自費追加';
+      line += '　' + stLabel[b.status];
+      const btn = b.status==='booked' ? '<button class="chip" onclick="cancelMine(\'' + b.booking_id + '\', this)">キャンセル</button>' : '';
+      const style = b.status==='booked' ? '' : ' style="opacity:.55"';
+      return '<div class="rowline"' + style + '><span>' + line + '</span>' + btn + '</div>';
+    }).join('');
+  }catch(e){ list.innerHTML = '<p class="meta">取得に失敗しました：' + e.message + '</p>'; }
+}
+async function showHistory(){
+  const list = document.getElementById('histList');
+  list.innerHTML = '<p class="meta">読み込み中…</p>';
+  show('histCard');
+  try{
+    const rows = await rpc('my_bookings', { p_patient_code: ME.code, p_family_name: ME.fam });
+    const today = fmtDate(new Date());
+    const past = (rows || []).filter(b=>b.service_date < today || b.status !== 'booked');
+    if(!past.length){ list.innerHTML = '<p class="meta">履歴はまだありません</p>'; return; }
+    const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+    const stLabel = { booked:'予約済み', cancelled:'キャンセル済み', visited:'来院済み', no_show:'無断キャンセル' };
+    list.innerHTML = past.map(b=>{
+      const end = b.start_slot + b.treatment_slots + b.ems_slots;
+      const created = new Date(b.created_at);
+      const createdStr = (created.getMonth()+1) + '/' + created.getDate() + ' ' + String(created.getHours()).padStart(2,'0') + ':' + String(created.getMinutes()).padStart(2,'0');
+      let line = '<b>利用日：' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end) + '</b>　' + typeLabel[b.booking_type];
+      if(b.menu) line += '（' + b.menu + '）';
+      if(b.staff_name) line += '　担当：' + b.staff_name;
+      line += '<br><span class="meta">予約した日時：' + createdStr + '　／　' + stLabel[b.status] + '</span>';
+      return '<div class="rowline"><span>' + line + '</span></div>';
+    }).join('');
+  }catch(e){ list.innerHTML = '<p class="meta">取得に失敗しました：' + e.message + '</p>'; }
+}
+/* ================= スタッフ側 ================= */
+async function staffLogin(){
+  errShow('sErr','');
+  const email = document.getElementById('sEmail').value.trim();
+  const pass = document.getElementById('sPass').value;
+  try{
+    const res = await fetch(SB_URL + '/auth/v1/token?grant_type=password', {
+      method:'POST', headers:{ 'apikey': SB_KEY, 'Content-Type':'application/json' },
+      body: JSON.stringify({ email, password: pass })
+    });
+    const data = await res.json().catch(()=>null);
+    if(!res.ok) throw new Error((data && (data.error_description || data.msg)) || 'ログイン失敗');
+    staffToken = data.access_token;
+    localStorage.setItem('clinic_staff_token', staffToken);
+    if(data.refresh_token) localStorage.setItem('clinic_staff_refresh', data.refresh_token);
+    await enterStaff();
+  }catch(e){ errShow('sErr','ログインできませんでした：' + e.message); }
+}
+function staffTab(el){
+  document.querySelectorAll('[data-st]').forEach(c=>c.classList.toggle('active', c===el));
+  const k = el.dataset.st;
+  ['New','Cal','Manual','Pat','Att'].forEach(x=>document.getElementById('st'+x).classList.toggle('hidden', x.toLowerCase()!==k));
+  if(k==='new') renderStaffNew();
+  if(k==='cal') renderStaffCal();
+  if(k==='manual') renderManual();
+  if(k==='pat') renderPatients();
+  if(k==='att') renderAtt();
+}
+function stMsg(ok, msg){ errShow('stErr', ok ? '' : msg); const o = document.getElementById('stOk'); o.textContent = ok ? msg : ''; o.style.display = ok ? 'block' : 'none'; }
+async function renderStaffNew(){
+  const el = document.getElementById('stNew');
+  el.innerHTML = '<p class="meta">読み込み中…</p>';
+  try{
+    const rows = await rest('bookings?select=*,patients(name)&status=eq.booked&staff_confirmed=eq.false&order=created_at.desc&limit=50', {}, staffToken);
+    if(!rows.length){ el.innerHTML = '<p class="meta">未確認の新規予約はありません</p>'; return; }
+    const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+    el.innerHTML = '<h2>新規予約の確認</h2>' + rows.map(b=>{
+      const who = b.patients ? b.patients.name : (b.guest_name || '（名称なし）');
+      const stName = (STAFF.find(s=>s.id===b.assigned_staff_id)||{}).name || '';
+      const suName = (STAFF.find(s=>s.id===b.setup_staff_id)||{}).name || '';
+      return '<div class="rowline"><span><b>' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '</b>　' + who + '　' + typeLabel[b.booking_type] + (stName ? '（' + stName + '）' : '') + (suName ? '　取り付け：' + suName : '') + (b.purpose ? '　【' + b.purpose + '】' : '') + '</span><span><button class="chip" onclick="confirmBooking(\'' + b.id + '\', this)">確認する</button> <button class="chip" onclick="staffCancel(\'' + b.id + '\', this)">キャンセル</button></span></div>';
+    }).join('');
+  }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
+}
+async function confirmBooking(id, btn){
+  try{
+    await rpc('confirm_booking', { p_booking_id: id }, staffToken);
+    stMsg(true, '確認済みにしました');
+    renderStaffNew();
+  }catch(e){ stMsg(false, '確認に失敗：' + e.message); }
+}
+async function staffCancel(id, btn){
+  if(btn.dataset.armed !== '1'){ btn.dataset.armed='1'; btn.textContent='本当にキャンセル？'; setTimeout(()=>{ if(btn.dataset.armed==='1'){ btn.dataset.armed=''; btn.textContent='キャンセル'; } }, 4000); return; }
+  try{ await rpc('cancel_booking_staff', { p_booking_id: id }, staffToken); stMsg(true,'キャンセルしました'); renderStaffNew(); const c=document.getElementById('stCal'); if(!c.classList.contains('hidden')) renderStaffCal(); }
+  catch(e){ stMsg(false, 'キャンセル失敗：' + e.message); }
+}
+let calDate = fmtDate(new Date());
+let calView = 'month'; // month | week | day（初期表示は月）
+let calMonth = fmtDate(new Date()).slice(0,7); // YYYY-MM
+let calSelected = null; // 日表示で選択中の予約
+const WD = ['日','月','火','水','木','金','土'];
+function donut(pct){
+  const r = 15, c = 2 * Math.PI * r;
+  const col = pct >= 70 ? '#d9534f' : pct >= 35 ? '#e6b800' : pct > 0 ? '#4a90d9' : '#c9d4c9';
+  return '<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="' + r + '" fill="none" stroke="#e3e9e3" stroke-width="5"/>'
+    + '<circle cx="20" cy="20" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + (c * pct / 100) + ' ' + c + '" transform="rotate(-90 20 20)"/>'
+    + '<text x="20" y="24" text-anchor="middle" font-size="10" fill="#445">' + Math.round(pct) + '%</text></svg>';
+}
+function calHeader(){
+  return '<div class="chips" style="margin-bottom:8px">'
+    + ['month','week','day'].map(v=>'<button class="chip' + (calView===v ? ' active' : '') + '" onclick="calView=\'' + v + '\';renderStaffCal()">' + ({month:'月',week:'週',day:'日'})[v] + '</button>').join('')
+    + '</div>';
+}
+async function dayUtil(ds){
+  // その日の稼働率：占有コマ総数 ÷（営業コマ数 × リソース数5）
+  try{
+    const [ranges, occ] = await Promise.all([
+      rpc('open_ranges', { p_date: ds }, staffToken),
+      rest('slot_occupancies?select=slot_no&service_date=eq.' + ds, {}, staffToken)
+    ]);
+    const open = (ranges || []).reduce((a,r)=>a + (r.end_slot - r.start_slot + 1), 0);
+    if(!open) return { pct:0, count:0 };
+    return { pct: Math.min(100, occ.length / (open * 5) * 100), open };
+  }catch(e){ return { pct:0, count:0 }; }
+}
+async function renderStaffCal(){
+  if(calView === 'month') return renderCalMonth();
+  if(calView === 'week') return renderCalWeek();
+  return renderCalDay();
+}
+async function renderCalMonth(){
+  const el = document.getElementById('stCal');
+  const [y, m] = calMonth.split('-').map(Number);
+  const first = new Date(y, m-1, 1);
+  const startOffset = (first.getDay() + 6) % 7; // 月曜始まり
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const from = calMonth + '-01';
+  const to = calMonth + '-' + String(daysInMonth).padStart(2,'0');
+  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + '<p class="meta">読み込み中…</p>';
+  let counts = {};
+  try{
+    const rows = await rest('bookings?select=service_date&status=eq.booked&service_date=gte.' + from + '&service_date=lte.' + to, {}, staffToken);
+    rows.forEach(r=>counts[r.service_date] = (counts[r.service_date] || 0) + 1);
+  }catch(e){}
+  const utils = {};
+  await Promise.all(Array.from({length: daysInMonth}, (_,k)=>{
+    const ds = calMonth + '-' + String(k+1).padStart(2,'0');
+    return dayUtil(ds).then(u=>utils[ds] = u.pct);
+  }));
+  let html = '<h2>予約カレンダー</h2>' + calHeader();
+  html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button class="chip" onclick="calShiftMonth(-1)">‹ 前月</button><b>' + y + '年' + m + '月</b><button class="chip" onclick="calShiftMonth(1)">翌月 ›</button></div>';
+  html += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">';
+  html += ['月','火','水','木','金','土','日'].map(w=>'<div style="text-align:center;font-size:12px;color:#5b7a5e"><b>' + w + '</b></div>').join('');
+  for(let k=0;k<startOffset;k++) html += '<div></div>';
+  const today = fmtDate(new Date());
+  for(let d=1; d<=daysInMonth; d++){
+    const ds = calMonth + '-' + String(d).padStart(2,'0');
+    const wd = new Date(ds + 'T00:00:00').getDay();
+    const col = wd===0 ? '#c0392b' : wd===6 ? '#2471a3' : '#334';
+    html += '<div onclick="calGoDay(\'' + ds + '\')" style="cursor:pointer;border:1px solid ' + (ds===today ? '#5b7a5e' : '#dde5dd') + ';border-radius:8px;padding:4px 2px;text-align:center;background:#fff">'
+      + '<div style="font-size:13px;color:' + col + '"><b>' + d + '</b>（' + WD[wd] + '）</div>'
+      + donut(utils[ds] || 0)
+      + '<div style="font-size:11px;color:#667">' + (counts[ds] ? counts[ds] + '件' : '　') + '</div></div>';
+  }
+  html += '</div><p class="meta">日付をタップすると、その日の予約枠（日表示）が開きます。円グラフは営業時間に対する埋まり具合です。</p>';
+  el.innerHTML = html;
+}
+function calShiftMonth(d){
+  const [y, m] = calMonth.split('-').map(Number);
+  const dt = new Date(y, m-1+d, 1);
+  calMonth = dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0');
+  renderStaffCal();
+}
+function calGoDay(ds){ calDate = ds; calView = 'day'; renderStaffCal(); }
+async function renderCalWeek(){
+  const el = document.getElementById('stCal');
+  const base = new Date(calDate + 'T00:00:00');
+  const monday = new Date(base); monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+  const days = Array.from({length:7}, (_,k)=>{ const d = new Date(monday); d.setDate(monday.getDate()+k); return fmtDate(d); });
+  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + '<p class="meta">読み込み中…</p>';
+  const from = days[0], to = days[6];
+  let counts = {};
+  try{
+    const rows = await rest('bookings?select=service_date&status=eq.booked&service_date=gte.' + from + '&service_date=lte.' + to, {}, staffToken);
+    rows.forEach(r=>counts[r.service_date] = (counts[r.service_date] || 0) + 1);
+  }catch(e){}
+  const utils = {};
+  await Promise.all(days.map(ds=>dayUtil(ds).then(u=>utils[ds] = u.pct)));
+  let html = '<h2>予約カレンダー</h2>' + calHeader();
+  html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button class="chip" onclick="calShiftWeek(-7)">‹ 前週</button><b>' + jpDate(from) + '〜' + jpDate(to) + '</b><button class="chip" onclick="calShiftWeek(7)">翌週 ›</button></div>';
+  html += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">';
+  days.forEach(ds=>{
+    const d = new Date(ds + 'T00:00:00');
+    html += '<div onclick="calGoDay(\'' + ds + '\')" style="cursor:pointer;border:1px solid #dde5dd;border-radius:8px;padding:6px 2px;text-align:center;background:#fff">'
+      + '<div style="font-size:13px"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '</b>（' + WD[d.getDay()] + '）</div>'
+      + donut(utils[ds] || 0)
+      + '<div style="font-size:11px;color:#667">' + (counts[ds] ? counts[ds] + '件' : '　') + '</div></div>';
+  });
+  html += '</div><p class="meta">日付をタップすると、その日の予約枠が開きます。</p>';
+  el.innerHTML = html;
+}
+function calShiftWeek(d){
+  const dt = new Date(calDate + 'T00:00:00'); dt.setDate(dt.getDate() + d);
+  calDate = fmtDate(dt); renderStaffCal();
+}
+async function renderCalDay(){
+  const el = document.getElementById('stCal');
+  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + '<p class="meta">読み込み中…</p>';
+  try{
+    const bookings = await rest('bookings?select=*,patients(name)&service_date=eq.' + calDate + '&status=eq.booked', {}, staffToken);
+    const occ = await rest('slot_occupancies?select=*&service_date=eq.' + calDate, {}, staffToken);
+    const byId = {}; bookings.forEach(b=>byId[b.id]=b);
+    const occMap = {}; // resource|slot -> occ
+    occ.forEach(o=>{ if(byId[o.booking_id]) occMap[o.resource_key + '|' + o.slot_no] = o; });
+    const cols = STAFF.map(st=>({ key:'staff:' + st.id, label: st.name, staffId: st.id })).concat([{ key:'ems:main', label:'EMS', staffId:null }]);
+    // 列ごとにセグメント開始位置とrowspanを計算
+    const segStart = {}; // resource|slot -> rowspan
+    cols.forEach(c=>{
+      let s = 0;
+      while(s <= 77){
+        const o = occMap[c.key + '|' + s];
+        if(o){
+          let len = 1;
+          while(s + len <= 77){ const n = occMap[c.key + '|' + (s+len)]; if(n && n.booking_id === o.booking_id && n.purpose === o.purpose) len++; else break; }
+          segStart[c.key + '|' + s] = len;
+          s += len;
+        } else s++;
+      }
+    });
+    let html = '<h2>予約カレンダー</h2>' + calHeader();
+    html += '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="chip" onclick="calShiftDay(-1)">‹ 前日</button><b>' + jpDate(calDate) + '</b><button class="chip" onclick="calShiftDay(1)">翌日 ›</button><input type="date" value="' + calDate + '" onchange="calDate=this.value;renderStaffCal()" style="max-width:170px"></div>';
+    html += '<div id="calAction"></div>';
+    html += '<div class="tt" style="margin-top:8px"><table><tr><th>時刻</th>' + cols.map(c=>'<th>' + c.label + '</th>').join('') + '</tr>';
+    for(let sl=0; sl<=77; sl++){
+      html += '<tr><td class="time">' + slotTime(sl) + '</td>';
+      cols.forEach(c=>{
+        const o = occMap[c.key + '|' + sl];
+        if(o && segStart[c.key + '|' + sl]){
+          const b = byId[o.booking_id];
+          const who = b.patients ? b.patients.name : (b.guest_name || '');
+          const cls = o.purpose==='ems_setup' ? 'seg-s' : o.purpose==='ems' ? 'seg-e' : 'seg-t';
+          const label = o.purpose==='ems_setup' ? 'EMS取付' : o.purpose==='ems' ? 'EMS' : (b.menu || '施術');
+          html += '<td rowspan="' + segStart[c.key + '|' + sl] + '"><div class="' + cls + '" onclick="calSelectBooking(\'' + b.id + '\')" style="padding:2px 4px;border-radius:4px;cursor:pointer;height:100%">' + who + '<br>' + label + '</div></td>';
+        } else if(o){
+          // セグメント継続中（rowspanで覆われている）→ セル自体を出さない
+        } else {
+          html += '<td onclick="gotoManual({date:calDate,startSlot:' + sl + ',staffId:' + (c.staffId ? '\'' + c.staffId + '\'' : 'null') + '})" style="cursor:pointer" title="タップで手動予約"></td>';
+        }
+      });
+      html += '</tr>';
+    }
+    html += '</table></div><p class="meta">空き枠をタップすると、その担当・時刻で手動予約が開きます。予約をタップすると、コピー追加やキャンセルができます。</p>';
+    el.innerHTML = html;
+    calSelected = null;
+  }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
+}
+function calShiftDay(d){
+  const dt = new Date(calDate + 'T00:00:00'); dt.setDate(dt.getDate() + d);
+  calDate = fmtDate(dt); renderStaffCal();
+}
+async function calSelectBooking(id){
+  try{
+    const rows = await rest('bookings?select=*,patients(name,patient_code)&id=eq.' + id, {}, staffToken);
+    if(!rows.length) return;
+    const b = rows[0]; calSelected = b;
+    const who = b.patients ? b.patients.name + '（' + b.patients.patient_code + '）' : (b.guest_name || '');
+    const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+    document.getElementById('calAction').innerHTML = '<div style="background:#eef5ee;border:1px solid #b9d2ba;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:14px;line-height:1.8">'
+      + '<b>' + who + '</b>　' + slotTime(b.start_slot) + '〜' + slotTime(b.start_slot + b.treatment_slots + b.ems_slots) + '　' + typeLabel[b.booking_type] + (b.menu ? '（' + b.menu + '）' : '') + (b.purpose ? '　【' + b.purpose + '】' : '')
+      + '<br><button class="chip" onclick="calCopyBooking()">この予約をコピーして追加</button> '
+      + '<button class="chip" onclick="staffCancel(\'' + b.id + '\', this)">キャンセル</button> '
+      + '<button class="chip" onclick="document.getElementById(\'calAction\').innerHTML=\'\'">閉じる</button></div>';
+  }catch(e){ stMsg(false, '取得失敗：' + e.message); }
+}
+function calCopyBooking(){
+  const b = calSelected; if(!b) return;
+  gotoManual({ date: b.service_date, startSlot: b.start_slot, staffId: b.assigned_staff_id, patientId: b.patient_id, type: b.booking_type, menu: b.menu, treat: b.treatment_slots, ems: b.ems_slots, setup: b.setup_staff_id, amount: b.amount_yen });
+}
+let manualPrefill = null;
+function gotoManual(pf){
+  manualPrefill = pf;
+  const chip = document.querySelector('[data-st="manual"]');
+  if(chip) staffTab(chip);
+}
+
+function applyPatientToManual(p){
+  // 患者マスタの内容を手動予約フォームへ自動入力
+  const sel = document.getElementById('mPatient');
+  if(sel) sel.value = p.id;
+  document.getElementById('mGuest').classList.add('hidden');
+  const info = document.getElementById('mPatientInfo');
+  if(info) info.textContent = p.patient_code + ' ' + p.name + '／' + (p.billing==='course' ? 'コース' + (p.course_menu ? '（' + p.course_menu + '・月' + p.course_per_month + '回）' : '') : '自費') + '／施術' + p.treatment_slots + 'コマ' + (p.ems_enabled ? '／EMS残' + p.ems_remaining + '回' : '');
+  if(p.course_menu) document.getElementById('mMenu').value = p.course_menu;
+  document.getElementById('mTreat').value = p.treatment_slots;
+  document.getElementById('mEms').value = p.ems_enabled ? p.ems_slots : 0;
+  if(p.ems_enabled) document.getElementById('mType').value = 'treatment_ems';
+  if(p.main_staff_id) document.getElementById('mStaff').value = p.main_staff_id;
+}
+async function searchPatientByCode(){
+  const code = document.getElementById('mCode').value.trim();
+  if(!code){ stMsg(false, '患者IDを入力してください'); return; }
+  try{
+    const rows = await rest('patients?select=*&patient_code=eq.' + encodeURIComponent(code), {}, staffToken);
+    if(!rows.length){ stMsg(false, '患者ID「' + code + '」が見つかりません'); return; }
+    applyPatientToManual(rows[0]);
+    stMsg(true, rows[0].name + ' さんのデータを読み込みました');
+  }catch(e){ stMsg(false, '検索失敗：' + e.message); }
+}
+function renderManual(){
+  const el = document.getElementById('stManual');
+  const pf = manualPrefill; manualPrefill = null;
+  const timeOpts = []; for(let s=0;s<=77;s++) timeOpts.push('<option value="' + s + '">' + slotTime(s) + '</option>');
+  el.innerHTML = '<h2>手動予約（電話・時間外・休憩中も可）</h2>'
+    + '<label>患者IDで検索（入れると自動で読み込みます）</label><div style="display:flex;gap:8px"><input id="mCode" placeholder="例：T001" style="flex:1"><button class="chip" onclick="searchPatientByCode()">検索</button></div>'
+    + '<p class="meta" id="mPatientInfo"></p>'
+    + '<label>患者（登録済み）</label><select id="mPatient"><option value="">（新規・ゲスト）</option></select>'
+    + '<div id="mGuest"><label>ゲスト氏名</label><input id="mGuestName"><label>ゲスト電話</label><input id="mGuestPhone"></div>'
+    + '<label>種類</label><select id="mType"><option value="treatment">施術のみ</option><option value="ems_only">EMSのみ</option><option value="treatment_ems">施術＋EMS</option></select>'
+    + '<label>用途（院内用の枠取りなど）</label><select id="mPurpose"><option value="">通常の予約</option><option>精算用</option><option>契約用</option><option>その他</option></select>'
+    + '<label>メニュー</label><select id="mMenu"><option value="">（なし）</option>' + MENUS.map(m=>'<option>' + m + '</option>').join('') + '</select>'
+    + '<label>日付</label><input type="date" id="mDate" value="' + fmtDate(new Date()) + '">'
+    + '<label>開始時刻（8:00〜21:00で選べます）</label><select id="mStart">' + timeOpts.join('') + '</select>'
+    + '<label>施術コマ数／EMSコマ数</label><div style="display:flex;gap:8px"><input type="number" id="mTreat" value="3" min="0" max="12"><input type="number" id="mEms" value="0" min="0" max="6"></div>'
+    + '<label>施術担当</label><select id="mStaff">' + STAFF.map(s=>'<option value="' + s.id + '">' + s.name + '</option>').join('') + '</select>'
+    + '<label>EMS取り付け担当（EMSのみの場合）</label><select id="mSetup"><option value="">（なし）</option>' + STAFF.map(s=>'<option value="' + s.id + '">' + s.name + '</option>').join('') + '</select>'
+    + '<label>金額（円・自費追加など）</label><input type="number" id="mAmount" value="0">'
+    + '<button class="btn" onclick="doManual()">登録する</button>';
+  rest('patients?select=id,patient_code,name&is_active=eq.true&order=patient_code', {}, staffToken).then(rows=>{
+    const sel = document.getElementById('mPatient');
+    rows.forEach(p=>{ const o = document.createElement('option'); o.value = p.id; o.textContent = p.patient_code + ' ' + p.name; sel.appendChild(o); });
+    sel.onchange = ()=>{ document.getElementById('mGuest').classList.toggle('hidden', !!sel.value); };
+  }).catch(()=>{});
+  if(pf){
+    if(pf.date) document.getElementById('mDate').value = pf.date;
+    if(pf.startSlot != null) document.getElementById('mStart').value = pf.startSlot;
+    if(pf.staffId) document.getElementById('mStaff').value = pf.staffId;
+    if(pf.type) document.getElementById('mType').value = pf.type;
+    if(pf.menu) document.getElementById('mMenu').value = pf.menu;
+    if(pf.treat != null) document.getElementById('mTreat').value = pf.treat;
+    if(pf.ems != null) document.getElementById('mEms').value = pf.ems;
+    if(pf.setup) document.getElementById('mSetup').value = pf.setup;
+    if(pf.amount) document.getElementById('mAmount').value = pf.amount;
+    if(pf.patientId){
+      rest('patients?select=*&id=eq.' + pf.patientId, {}, staffToken).then(rows=>{ if(rows.length) applyPatientToManual(rows[0]); }).catch(()=>{});
+    }
+  }
+}
+async function doManual(){
+  try{
+    const pid = document.getElementById('mPatient').value || null;
+    const purpose = document.getElementById('mPurpose').value || null;
+    const guestName = pid ? null : (document.getElementById('mGuestName').value || purpose);
+    const id = await rpc('create_booking_staff', {
+      p_patient_id: pid,
+      p_guest_name: guestName,
+      p_guest_phone: pid ? null : (document.getElementById('mGuestPhone').value || null),
+      p_booking_type: document.getElementById('mType').value,
+      p_menu: document.getElementById('mMenu').value || null,
+      p_date: document.getElementById('mDate').value,
+      p_start_slot: parseInt(document.getElementById('mStart').value),
+      p_treatment_slots: parseInt(document.getElementById('mTreat').value || '0'),
+      p_ems_slots: parseInt(document.getElementById('mEms').value || '0'),
+      p_staff_id: document.getElementById('mStaff').value || null,
+      p_setup_staff_id: document.getElementById('mSetup').value || null,
+      p_amount_yen: parseInt(document.getElementById('mAmount').value || '0'),
+      p_is_extra_self_pay: false,
+      p_purpose: purpose
+    }, staffToken);
+    stMsg(true, '予約を登録しました');
+  }catch(e){
+    if(e.message.includes('slot_conflict')) stMsg(false, 'その時間はすでに予約が入っています');
+    else if(e.message.includes('not_authenticated')) stMsg(false, 'ログインし直してください');
+    else stMsg(false, '登録失敗：' + e.message);
+  }
+}
+let PATIENTS = [];
+async function renderPatients(){
+  const el = document.getElementById('stPat');
+  el.innerHTML = '<h2>患者登録・編集</h2><label>検索（患者ID・氏名・カルテ番号）</label><input id="patQ" placeholder="入力すると絞り込み" oninput="drawPatients()"><div id="patList" style="margin-top:8px"></div><button class="btn sub" onclick="editPatient(null)">＋ 新規患者を登録</button><div id="patForm"></div>';
+  try{ PATIENTS = await rest('patients?select=*&order=patient_code', {}, staffToken); drawPatients(); }
+  catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
+}
+function drawPatients(){
+  const q = (document.getElementById('patQ').value || '').trim();
+  if(!q){ document.getElementById('patList').innerHTML = '<p class="meta">患者ID・氏名・カルテ番号で検索すると、該当の患者さんが表示されます</p>'; return; }
+  const rows = PATIENTS.filter(p=>(p.patient_code||'').includes(q) || (p.name||'').includes(q) || (p.chart_number||'').includes(q));
+  document.getElementById('patList').innerHTML = rows.slice(0,50).map(p=>'<div class="rowline"><span><b>' + p.patient_code + '</b>　' + p.name + '　' + (p.billing==='course' ? 'コース' + (p.course_menu ? '（' + p.course_menu + '・月' + p.course_per_month + '）' : '') : '自費') + (p.ems_enabled ? '　EMS残' + p.ems_remaining : '') + '</span><button class="chip" onclick="editPatient(\'' + p.id + '\')">編集</button></div>').join('')
+    + (rows.length ? '' : '<p class="meta">該当する患者さんがいません</p>');
+}
+function staffOpts(sel){ return STAFF.map(s=>'<option value="' + s.id + '"' + (s.id===sel ? ' selected' : '') + '>' + s.name + '</option>').join(''); }
+function editPatient(id){
+  const p = id ? PATIENTS.find(x=>x.id===id) : { patient_code:'', name:'', phone:'', chart_number:'', billing:'course', course_menu:null, course_per_month:4, contract_start_date:'', treatment_slots:3, ems_slots:2, ems_enabled:false, ems_course_total:null, ems_remaining:null, main_staff_id:null, sub_staff_id:null };
+  const f = document.getElementById('patForm');
+  f.innerHTML = '<h2 style="margin-top:16px">' + (id ? '編集：' + p.name : '新規登録') + '</h2>'
+    + '<label>患者ID</label><input id="pf_code" value="' + (p.patient_code||'') + '">'
+    + '<label>氏名</label><input id="pf_name" value="' + (p.name||'') + '">'
+    + '<label>電話番号</label><input id="pf_phone" value="' + (p.phone||'') + '">'
+    + '<label>カルテ番号</label><input id="pf_chart" value="' + (p.chart_number||'') + '">'
+    + '<label>料金種別</label><select id="pf_billing"><option value="course"' + (p.billing==='course'?' selected':'') + '>定額コース</option><option value="self_pay"' + (p.billing==='self_pay'?' selected':'') + '>自費</option></select>'
+    + '<label>コースメニュー</label><select id="pf_menu"><option value="">（なし）</option>' + MENUS.map(m=>'<option' + (p.course_menu===m?' selected':'') + '>' + m + '</option>').join('') + '</select>'
+    + '<label>月回数</label><select id="pf_per"><option value="">（なし）</option>' + [2,4,8].map(n=>'<option value="' + n + '"' + (p.course_per_month===n?' selected':'') + '>月' + n + '回</option>').join('') + '</select>'
+    + '<label>契約日</label><input type="date" id="pf_contract" value="' + (p.contract_start_date||'') + '">'
+    + '<label>施術コマ数／EMSコマ数</label><div style="display:flex;gap:8px"><input type="number" id="pf_treat" value="' + p.treatment_slots + '" min="1" max="6"><input type="number" id="pf_ems" value="' + p.ems_slots + '" min="1" max="6"></div>'
+    + '<label>EMS</label><select id="pf_ems_enabled"><option value="false"' + (!p.ems_enabled?' selected':'') + '>対象外</option><option value="true"' + (p.ems_enabled?' selected':'') + '>対象</option></select>'
+    + '<label>EMSコース総回数／残回数</label><div style="display:flex;gap:8px"><input type="number" id="pf_ems_total" value="' + (p.ems_course_total ?? '') + '" placeholder="50/25/10"><input type="number" id="pf_ems_rem" value="' + (p.ems_remaining ?? '') + '"></div>'
+    + '<label>患者画面で選べるメニュー（複数可）</label><div id="pf_menus" style="display:flex;flex-wrap:wrap;gap:6px">' + MENUS.map(m=>'<label style="display:inline-flex;align-items:center;gap:4px;border:1px solid #cfdccf;border-radius:999px;padding:4px 10px;font-size:13px"><input type="checkbox" value="' + m + '" style="width:auto"> ' + m + '</label>').join('') + '</div><p class="meta">未設定の患者さんには、契約メニュー（コース）または全メニューが表示されます</p>'
+    + '<label>メイン施術者</label><select id="pf_main"><option value="">（なし）</option>' + staffOpts(p.main_staff_id) + '</select>'
+    + '<label>サブ施術者（複数可）</label><div id="pf_subs" style="display:flex;flex-wrap:wrap;gap:6px">' + STAFF.map(x=>{ const subs = (p.sub_staff_ids && p.sub_staff_ids.length) ? p.sub_staff_ids : (p.sub_staff_id ? [p.sub_staff_id] : []); return '<label style="display:inline-flex;align-items:center;gap:4px;border:1px solid #cfdccf;border-radius:999px;padding:4px 10px;font-size:13px"><input type="checkbox" value="' + x.id + '"' + (subs.includes(x.id) ? ' checked' : '') + ' style="width:auto"> ' + x.name + '</label>'; }).join('') + '</div>'
+    + '<button class="btn" onclick="savePatient(' + (id ? '\'' + id + '\'' : 'null') + ')">保存する</button>';
+  f.scrollIntoView({ behavior:'smooth' });
+  if(id){
+    rest('patient_menus?select=menu&patient_id=eq.' + id, {}, staffToken).then(rows=>{
+      const set = new Set(rows.map(r=>r.menu));
+      document.querySelectorAll('#pf_menus input[type=checkbox]').forEach(cb=>{ cb.checked = set.has(cb.value); });
+    }).catch(()=>{});
+  }
+}
+async function savePatient(id){
+  const body = {
+    patient_code: document.getElementById('pf_code').value.trim(),
+    name: document.getElementById('pf_name').value.trim(),
+    phone: document.getElementById('pf_phone').value || null,
+    chart_number: document.getElementById('pf_chart').value || null,
+    billing: document.getElementById('pf_billing').value,
+    course_menu: document.getElementById('pf_menu').value || null,
+    course_per_month: document.getElementById('pf_per').value ? parseInt(document.getElementById('pf_per').value) : null,
+    contract_start_date: document.getElementById('pf_contract').value || null,
+    treatment_slots: parseInt(document.getElementById('pf_treat').value),
+    ems_slots: parseInt(document.getElementById('pf_ems').value),
+    ems_enabled: document.getElementById('pf_ems_enabled').value === 'true',
+    ems_course_total: document.getElementById('pf_ems_total').value ? parseInt(document.getElementById('pf_ems_total').value) : null,
+    ems_remaining: document.getElementById('pf_ems_rem').value ? parseInt(document.getElementById('pf_ems_rem').value) : null,
+    main_staff_id: document.getElementById('pf_main').value || null,
+    sub_staff_ids: [...document.querySelectorAll('#pf_subs input[type=checkbox]:checked')].map(cb=>cb.value),
+    sub_staff_id: ([...document.querySelectorAll('#pf_subs input[type=checkbox]:checked')].map(cb=>cb.value)[0] || null)
+  };
+  try{
+    let pid = id;
+    if(id) await rest('patients?id=eq.' + id, { method:'PATCH', body, prefer:'return=minimal' }, staffToken);
+    else { const created = await rest('patients', { method:'POST', body, prefer:'return=representation' }, staffToken); pid = created[0].id; }
+    // 選べるメニューを差し替え
+    const menus = [...document.querySelectorAll('#pf_menus input[type=checkbox]:checked')].map(cb=>cb.value);
+    await rest('patient_menus?patient_id=eq.' + pid, { method:'DELETE', prefer:'return=minimal' }, staffToken);
+    if(menus.length) await rest('patient_menus', { method:'POST', body: menus.map(m=>({ patient_id: pid, menu: m })), prefer:'return=minimal' }, staffToken);
+    stMsg(true, '保存しました');
+    renderPatients();
+  }catch(e){ stMsg(false, '保存失敗：' + e.message); }
+}
+async function renderAtt(){
+  const el = document.getElementById('stAtt');
+  const wds = ['月','火','水','木','金','土','日'];
+  let rules = [], leaves = [];
+  try{
+    rules = await rest('staff_weekly_rules?select=*', {}, staffToken);
+    leaves = await rest('staff_leaves?select=*&order=leave_date', {}, staffToken);
+  }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; return; }
+  const ruleMap = {}; rules.forEach(r=>ruleMap[r.staff_id + '_' + r.weekday] = r.off_type);
+  let html = '<h2>勤怠・シフト登録</h2><label>固定パターン（曜日ごとの休み）</label><div class="tt"><table><tr><th>スタッフ</th>' + wds.map(w=>'<th>' + w + '</th>').join('') + '</tr>';
+  STAFF.forEach(st=>{
+    html += '<tr><td>' + st.name + '</td>';
+    for(let wd=1; wd<=7; wd++){
+      const v = ruleMap[st.id + '_' + wd] || 'work';
+      html += '<td><select onchange="setRule(\'' + st.id + '\',' + wd + ',this.value)">' + [['work','出勤'],['full','休み'],['am','午前休'],['pm','午後休']].map(o=>'<option value="' + o[0] + '"' + (v===o[0]?' selected':'') + '>' + o[1] + '</option>').join('') + '</select></td>';
+    }
+    html += '</tr>';
+  });
+  html += '</table></div>';
+  html += '<label>シフト生成（今月分）</label><button class="btn" onclick="doGenerate()">固定パターン＋休みから今月のシフトを生成</button>';
+  html += '<label style="margin-top:16px">個別の休み（有休など）</label><div>' + (leaves.length ? leaves.map(l=>{
+    const st = STAFF.find(s=>s.id===l.staff_id) || {};
+    const t = l.off_type==='full' ? '全日' : l.off_type==='am' ? '午前' : '午後';
+    return '<div class="rowline"><span>' + l.leave_date + '　' + (st.name||'') + '　' + t + '（' + (l.leave_kind==='paid' ? '有休' : l.leave_kind) + '）</span><button class="chip" onclick="delLeave(\'' + l.id + '\')">削除</button></div>';
+  }).join('') : '<p class="meta">登録なし</p>') + '</div>';
+  html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><select id="lvStaff" style="max-width:130px">' + STAFF.map(s=>'<option value="' + s.id + '">' + s.name + '</option>').join('') + '</select><input type="date" id="lvDate" style="max-width:180px"><select id="lvType" style="max-width:110px"><option value="full">全日</option><option value="am">午前</option><option value="pm">午後</option></select><select id="lvKind" style="max-width:120px"><option value="paid">有休</option><option value="other">その他</option></select><button class="chip" onclick="addLeave()">追加</button></div>';
+  html += '<p class="meta">休みの日は患者側の予約枠が自動で閉じます。ルール変更後は「シフト生成」を押してください（手で直したシフトは上書きされません）。</p>';
+  el.innerHTML = html;
+}
+async function setRule(staffId, wd, v){
+  try{
+    if(v==='work') await rest('staff_weekly_rules?staff_id=eq.' + staffId + '&weekday=eq.' + wd, { method:'DELETE', prefer:'return=minimal' }, staffToken);
+    else await rest('staff_weekly_rules', { method:'POST', body:{ staff_id: staffId, weekday: wd, off_type: v }, prefer:'resolution=merge-duplicates,return=minimal' }, staffToken);
+    stMsg(true, '固定パターンを保存しました');
+  }catch(e){ stMsg(false, '保存失敗：' + e.message); }
+}
+async function addLeave(){
+  const d = document.getElementById('lvDate').value;
+  if(!d){ stMsg(false, '日付を選んでください'); return; }
+  try{
+    await rest('staff_leaves', { method:'POST', body:{ staff_id: document.getElementById('lvStaff').value, leave_date: d, off_type: document.getElementById('lvType').value, leave_kind: document.getElementById('lvKind').value }, prefer:'return=minimal' }, staffToken);
+    stMsg(true, '休みを追加しました'); renderAtt();
+  }catch(e){ stMsg(false, '追加失敗：' + e.message); }
+}
+async function delLeave(id){
+  try{ await rest('staff_leaves?id=eq.' + id, { method:'DELETE', prefer:'return=minimal' }, staffToken); renderAtt(); }
+  catch(e){ stMsg(false, '削除失敗：' + e.message); }
+}
+async function doGenerate(){
+  const now = new Date();
+  const from = fmtDate(new Date(now.getFullYear(), now.getMonth(), 1));
+  const to = fmtDate(new Date(now.getFullYear(), now.getMonth()+1, 0));
+  try{ const n = await rpc('generate_shifts', { p_from: from, p_to: to }, staffToken); stMsg(true, 'シフトを ' + n + ' 件生成しました'); }
+  catch(e){ stMsg(false, '生成失敗：' + e.message); }
+}
+// スタッフログインの自動復帰（端末にログイン状態を保持）
+applyGateMode();
+tryRestoreStaff();
+
+async function cancelMine(id, btn){
+  if(btn.dataset.armed !== '1'){
+    btn.dataset.armed = '1'; btn.textContent = '本当にキャンセルしますか？';
+    setTimeout(()=>{ if(btn.dataset.armed==='1'){ btn.dataset.armed=''; btn.textContent='キャンセル'; } }, 4000);
+    return;
+  }
+  try{
+    await rpc('cancel_booking_patient', { p_patient_code: ME.code, p_family_name: ME.fam, p_booking_id: id });
+    showMine();
+  }catch(e){ alert('キャンセルできませんでした：' + e.message); }
+}
+</script>
+</body>
+</html>
