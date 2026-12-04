@@ -683,13 +683,26 @@ async function renderStaffCal(){
 const SLOT_PX = 22; // 10分あたりの高さ(px)
 const STAFF_COLORS = ['#ffd9a0','#b5e3b0','#a9cdf0','#f3b8d2','#ddd5f3','#ffe59e'];
 function staffColor(id){ const i = STAFF.findIndex(x=>x.id===id); return STAFF_COLORS[(i<0?5:i) % STAFF_COLORS.length]; }
-function tlAxis(){
-  let h = '<div style="position:relative;width:44px;flex:none;height:' + (78*SLOT_PX) + 'px">';
-  for(let sl=0; sl<=72; sl+=6) h += '<div style="position:absolute;top:' + (sl*SLOT_PX - 7) + 'px;right:4px;font-size:11px;color:#667">' + slotTime(sl) + '</div>';
+function tlAxis(start, end){
+  const hgt = (end - start + 1) * SLOT_PX;
+  let h = '<div style="position:relative;width:44px;flex:none;height:' + hgt + 'px">';
+  const first = Math.ceil(start / 6) * 6;
+  for(let sl=first; sl<=end; sl+=6) h += '<div style="position:absolute;top:' + ((sl - start)*SLOT_PX - 7) + 'px;right:4px;font-size:11px;color:#667">' + slotTime(sl) + '</div>';
   return h + '</div>';
 }
-function tlBg(){
-  return 'background:repeating-linear-gradient(to bottom, #e7ede7 0, #e7ede7 1px, transparent 1px, transparent ' + SLOT_PX + 'px), repeating-linear-gradient(to bottom, #c9d6c9 0, #c9d6c9 1px, transparent 1px, transparent ' + (SLOT_PX*6) + 'px);';
+function tlBg(start){
+  return 'background:repeating-linear-gradient(to bottom, #e7ede7 0, #e7ede7 1px, transparent 1px, transparent ' + SLOT_PX + 'px), repeating-linear-gradient(to bottom, #c9d6c9 0, #c9d6c9 1px, transparent 1px, transparent ' + (SLOT_PX*6) + 'px);background-position:0 0, 0 ' + (-(start % 6) * SLOT_PX) + 'px;';
+}
+function bookingSpan(b){
+  const st = b.start_slot - (b.booking_type === 'ems_only' ? 1 : 0);
+  return [st, b.start_slot + b.treatment_slots + b.ems_slots - 1];
+}
+async function dayOpenRange(ds){
+  try{
+    const ranges = await rpc('open_ranges', { p_date: ds }, staffToken);
+    if(!ranges || !ranges.length) return null;
+    return [Math.min(...ranges.map(r=>r.start_slot)), Math.max(...ranges.map(r=>r.end_slot))];
+  }catch(e){ return null; }
 }
 function monthWeeks(monthStr){
   const [y, m] = monthStr.split('-').map(Number);
@@ -726,10 +739,18 @@ async function buildWeekGrid(days){
   const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
   const utils = {};
   await Promise.all(days.map(ds=>dayUtil(ds).then(u=>utils[ds] = u.pct)));
+  // 表示範囲：営業時間が基本。時間外の予約があれば、その分だけ前後に広げる
+  let start = null, end = null;
+  const opens = await Promise.all(days.map(ds=>dayOpenRange(ds)));
+  opens.forEach(o=>{ if(o){ start = start === null ? o[0] : Math.min(start, o[0]); end = end === null ? o[1] : Math.max(end, o[1]); } });
+  rows.forEach(b=>{ const sp = bookingSpan(b); start = start === null ? sp[0] : Math.min(start, sp[0]); end = end === null ? sp[1] : Math.max(end, sp[1]); });
+  if(start === null){ start = 6; end = 71; }
+  const hgt = (end - start + 1) * SLOT_PX;
+  const today = fmtDate(new Date());
   let html = '<div style="display:flex;gap:4px"><div style="width:44px;flex:none"></div>'
     + days.map(ds=>{ const d = new Date(ds + 'T00:00:00'); const cnt = rows.filter(b=>b.service_date===ds && calBookingHit(b)).length;
       return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b><br><span style="color:#667">' + cnt + '件・' + Math.round(utils[ds] || 0) + '%</span></div>'; }).join('') + '</div>';
-  html += '<div style="display:flex;gap:4px">' + tlAxis();
+  html += '<div style="display:flex;gap:4px">' + tlAxis(start, end);
   days.forEach(ds=>{
     const dayRows = rows.filter(b=>b.service_date===ds && calBookingHit(b));
     const lanes = [];
@@ -740,19 +761,20 @@ async function buildWeekGrid(days){
       return { b, lane: li };
     });
     const nLanes = Math.max(1, lanes.length);
-    html += '<div style="position:relative;flex:1;height:' + (78*SLOT_PX) + 'px;border:1px solid #dde5dd;border-radius:6px;' + tlBg() + '">';
+    const frame = ds === today ? 'outline:2px solid #5b7a5e;outline-offset:-2px;' : '';
+    html += '<div style="position:relative;flex:1;height:' + hgt + 'px;border:1px solid #dde5dd;border-radius:6px;' + frame + tlBg(start) + '">';
     placed.forEach(({b, lane})=>{
       const who = b.patients ? b.patients.name : (b.guest_name || '');
       const stName = (STAFF.find(x=>x.id===b.assigned_staff_id)||{}).name || (b.setup_staff_id ? (STAFF.find(x=>x.id===b.setup_staff_id)||{}).name : '');
       const dur = b.treatment_slots + b.ems_slots;
-      html += '<div onclick="calGoDay(\'' + ds + '\')" style="position:absolute;top:' + (b.start_slot*SLOT_PX + 1) + 'px;height:' + (dur*SLOT_PX - 2) + 'px;left:calc(' + (lane*100/nLanes) + '% + 1px);width:calc(' + (100/nLanes) + '% - 2px);background:' + staffColor(b.assigned_staff_id || b.setup_staff_id) + ';border-radius:4px;padding:1px 3px;font-size:10px;line-height:1.3;overflow:hidden;cursor:pointer;box-sizing:border-box">'
+      html += '<div onclick="calGoDay(\'' + ds + '\')" style="position:absolute;top:' + ((b.start_slot - start)*SLOT_PX + 1) + 'px;height:' + (dur*SLOT_PX - 2) + 'px;left:calc(' + (lane*100/nLanes) + '% + 1px);width:calc(' + (100/nLanes) + '% - 2px);background:' + staffColor(b.assigned_staff_id || b.setup_staff_id) + ';border-radius:4px;padding:1px 3px;font-size:10px;line-height:1.3;overflow:hidden;cursor:pointer;box-sizing:border-box">'
         + '<b>' + slotTime(b.start_slot) + '</b> ' + who + '<br>' + stName + ' ' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '<br>【' + b.purpose + '】' : '') + '</div>';
     });
     html += '</div>';
   });
   html += '</div>';
   html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + STAFF.map(st=>'<span style="font-size:11px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + staffColor(st.id) + ';vertical-align:middle"></span> ' + st.name + '</span>').join('') + '</div>';
-  html += '<p class="meta">日付をタップすると、その日の詳細（日表示）が開きます。枠は10分単位で時間にそろっています。</p>';
+  html += '<p class="meta">日付をタップすると、その日の詳細（日表示）が開きます。表示は営業時間が基本で、時間外の予約がある日はその分だけ広がります。今日の列には枠が付きます。</p>';
   return html;
 }
 async function renderCalWeek(){
@@ -772,6 +794,14 @@ async function renderCalDay(){
   try{
     const bookings = await rest('bookings?select=*,patients(name)&service_date=eq.' + calDate + '&status=eq.booked', {}, staffToken);
     const occ = await rest('slot_occupancies?select=*&service_date=eq.' + calDate, {}, staffToken);
+    // 表示範囲：営業時間が基本、時間外の予約があれば広げる
+    let dStart = null, dEnd = null;
+    const dop = await dayOpenRange(calDate);
+    if(dop){ dStart = dop[0]; dEnd = dop[1]; }
+    bookings.forEach(b=>{ const sp = bookingSpan(b); dStart = dStart === null ? sp[0] : Math.min(dStart, sp[0]); dEnd = dEnd === null ? sp[1] : Math.max(dEnd, sp[1]); });
+    if(dStart === null){ dStart = 6; dEnd = 71; }
+    calDayStart = dStart;
+    const dHgt = (dEnd - dStart + 1) * SLOT_PX;
     const byId = {}; bookings.forEach(b=>byId[b.id]=b);
     const cols = STAFF.filter(st=>!calStaffSel || calStaffSel.includes(st.id)).map(st=>({ key:'staff:' + st.id, label: st.name, staffId: st.id }))
       .concat(calStaffSel ? [] : [{ key:'ems:main', label:'EMS', staffId:null }]);
@@ -800,15 +830,15 @@ async function renderCalDay(){
     html += '<div style="display:flex;gap:4px;margin-top:8px"><div style="width:44px;flex:none"></div>'
       + cols.map(c=>'<div style="flex:1;text-align:center;font-size:13px"><b>' + c.label + '</b></div>').join('') + '</div>';
     // 本体（タイムライン）
-    html += '<div style="display:flex;gap:4px">' + tlAxis();
+    html += '<div style="display:flex;gap:4px">' + tlAxis(dStart, dEnd);
     cols.forEach(c=>{
-      html += '<div data-staff="' + (c.staffId || '') + '" onclick="tlColClick(event,this)" style="position:relative;flex:1;height:' + (78*SLOT_PX) + 'px;border:1px solid #dde5dd;border-radius:6px;' + tlBg() + '">';
+      html += '<div data-staff="' + (c.staffId || '') + '" onclick="tlColClick(event,this)" style="position:relative;flex:1;height:' + dHgt + 'px;border:1px solid #dde5dd;border-radius:6px;' + tlBg(dStart) + '">';
       segs[c.key].forEach(sg=>{
         const b = sg.booking;
         const who = b.patients ? b.patients.name : (b.guest_name || '');
         const label = sg.purpose==='ems_setup' ? 'EMS取付' : sg.purpose==='ems' ? 'EMS' : (b.menu || '施術');
         const bg = sg.purpose==='treatment' ? staffColor(b.assigned_staff_id) : sg.purpose==='ems' ? '#d7e8f7' : '#f7e3b0';
-        html += '<div onclick="event.stopPropagation();calSelectBooking(\'' + b.id + '\')" style="position:absolute;left:2px;right:2px;top:' + (sg.start*SLOT_PX + 1) + 'px;height:' + (sg.len*SLOT_PX - 2) + 'px;background:' + bg + ';border-radius:4px;padding:1px 4px;font-size:11px;line-height:1.35;overflow:hidden;cursor:pointer;box-sizing:border-box">'
+        html += '<div onclick="event.stopPropagation();calSelectBooking(\'' + b.id + '\')" style="position:absolute;left:2px;right:2px;top:' + ((sg.start - dStart)*SLOT_PX + 1) + 'px;height:' + (sg.len*SLOT_PX - 2) + 'px;background:' + bg + ';border-radius:4px;padding:1px 4px;font-size:11px;line-height:1.35;overflow:hidden;cursor:pointer;box-sizing:border-box">'
           + '<b>' + slotTime(sg.start) + '</b> ' + who + '<br>' + label + '</div>';
       });
       html += '</div>';
@@ -818,10 +848,11 @@ async function renderCalDay(){
     calSelected = null;
   }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
 }
+let calDayStart = 6;
 function tlColClick(ev, col){
   if(ev.target !== col) return;
   const rect = col.getBoundingClientRect();
-  const slot = Math.floor((ev.clientY - rect.top) / SLOT_PX);
+  const slot = calDayStart + Math.floor((ev.clientY - rect.top) / SLOT_PX);
   if(slot < 0 || slot > 77) return;
   gotoManual({ date: calDate, startSlot: slot, staffId: col.dataset.staff || null });
 }
