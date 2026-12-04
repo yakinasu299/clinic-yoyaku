@@ -295,13 +295,16 @@ async function renderHome(){
   try{
     const rows = await rpc('my_bookings', { p_patient_code: ME.code, p_family_name: ME.fam });
     const today = fmtDate(new Date());
-    const next = (rows || []).find(b=>b.status==='booked' && b.service_date >= today);
-    if(next){
+    const upcoming = (rows || []).filter(b=>b.status==='booked' && b.service_date >= today);
+    if(upcoming.length){
       const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
-      const end = next.start_slot + next.treatment_slots + next.ems_slots;
-      nx.innerHTML = '<div style="background:#eef5ee;border:1px solid #b9d2ba;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.7">'
-        + '<b>直近のご予約</b><br>' + jpDate(next.service_date) + ' ' + slotTime(next.start_slot) + '〜' + slotTime(end)
-        + '　' + typeLabel[next.booking_type] + (next.menu ? '（' + next.menu + '）' : '') + (next.staff_name ? '　担当：' + next.staff_name : '')
+      nx.innerHTML = '<div style="background:#eef5ee;border:1px solid #b9d2ba;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.8">'
+        + '<b>ご予約一覧（' + upcoming.length + '件）</b>'
+        + upcoming.map(b=>{
+          const end = b.start_slot + b.treatment_slots + b.ems_slots;
+          return '<br>' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end)
+            + '　' + typeLabel[b.booking_type] + (b.menu ? '（' + b.menu + '）' : '') + (b.staff_name ? '　担当：' + b.staff_name : '');
+        }).join('')
         + '</div>';
     }
   }catch(e){}
@@ -637,7 +640,7 @@ function donut(pct){
 }
 function calHeader(){
   return '<div class="chips" style="margin-bottom:8px">'
-    + ['month','week','day'].map(v=>'<button class="chip' + (calView===v ? ' active' : '') + '" onclick="calView=\'' + v + '\';renderStaffCal()">' + ({month:'月',week:'週',day:'日'})[v] + '</button>').join('')
+    + ['month','week','day','grid'].map(v=>'<button class="chip' + (calView===v ? ' active' : '') + '" onclick="calView=\'' + v + '\';renderStaffCal()">' + ({month:'月',week:'週',day:'日',grid:'一覧'})[v] + '</button>').join('')
     + '</div>';
 }
 async function dayUtil(ds){
@@ -660,7 +663,19 @@ async function dayUtil(ds){
 async function renderStaffCal(){
   if(calView === 'month') return renderCalMonth();
   if(calView === 'week') return renderCalWeek();
+  if(calView === 'grid') return renderCalGrid();
   return renderCalDay();
+}
+const SLOT_PX = 22; // 10分あたりの高さ(px)
+const STAFF_COLORS = ['#ffd9a0','#b5e3b0','#a9cdf0','#f3b8d2','#ddd5f3','#ffe59e'];
+function staffColor(id){ const i = STAFF.findIndex(x=>x.id===id); return STAFF_COLORS[(i<0?5:i) % STAFF_COLORS.length]; }
+function tlAxis(){
+  let h = '<div style="position:relative;width:44px;flex:none;height:' + (78*SLOT_PX) + 'px">';
+  for(let sl=0; sl<=72; sl+=6) h += '<div style="position:absolute;top:' + (sl*SLOT_PX - 7) + 'px;right:4px;font-size:11px;color:#667">' + slotTime(sl) + '</div>';
+  return h + '</div>';
+}
+function tlBg(){
+  return 'background:repeating-linear-gradient(to bottom, #e7ede7 0, #e7ede7 1px, transparent 1px, transparent ' + SLOT_PX + 'px), repeating-linear-gradient(to bottom, #c9d6c9 0, #c9d6c9 1px, transparent 1px, transparent ' + (SLOT_PX*6) + 'px);';
 }
 async function renderCalMonth(){
   const el = document.getElementById('stCal');
@@ -771,54 +786,102 @@ function calShiftWeek(d){
 }
 async function renderCalDay(){
   const el = document.getElementById('stCal');
-  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + '<p class="meta">読み込み中…</p>';
+  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips() + '<p class="meta">読み込み中…</p>';
   try{
     const bookings = await rest('bookings?select=*,patients(name)&service_date=eq.' + calDate + '&status=eq.booked', {}, staffToken);
     const occ = await rest('slot_occupancies?select=*&service_date=eq.' + calDate, {}, staffToken);
     const byId = {}; bookings.forEach(b=>byId[b.id]=b);
-    const occMap = {}; // resource|slot -> occ
-    occ.forEach(o=>{ if(byId[o.booking_id]) occMap[o.resource_key + '|' + o.slot_no] = o; });
     const cols = STAFF.filter(st=>!calStaffSel || calStaffSel.includes(st.id)).map(st=>({ key:'staff:' + st.id, label: st.name, staffId: st.id }))
       .concat(calStaffSel ? [] : [{ key:'ems:main', label:'EMS', staffId:null }]);
-    // 列ごとにセグメント開始位置とrowspanを計算
-    const segStart = {}; // resource|slot -> rowspan
+    // リソースごとにセグメント（連続コマ）を組み立てる
+    const segs = {}; // resource -> [{start,len,booking,purpose}]
+    cols.forEach(c=>segs[c.key]=[]);
+    const occByRes = {};
+    occ.forEach(o=>{ if(byId[o.booking_id]){ (occByRes[o.resource_key] = occByRes[o.resource_key] || {})[o.slot_no] = o; } });
     cols.forEach(c=>{
-      let s = 0;
-      while(s <= 77){
-        const o = occMap[c.key + '|' + s];
+      const m = occByRes[c.key] || {};
+      let sl = 0;
+      while(sl <= 77){
+        const o = m[sl];
         if(o){
           let len = 1;
-          while(s + len <= 77){ const n = occMap[c.key + '|' + (s+len)]; if(n && n.booking_id === o.booking_id && n.purpose === o.purpose) len++; else break; }
-          segStart[c.key + '|' + s] = len;
-          s += len;
-        } else s++;
+          while(sl + len <= 77){ const n = m[sl+len]; if(n && n.booking_id === o.booking_id && n.purpose === o.purpose) len++; else break; }
+          segs[c.key].push({ start: sl, len, booking: byId[o.booking_id], purpose: o.purpose });
+          sl += len;
+        } else sl++;
       }
     });
     let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips();
     html += '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="chip" onclick="calShiftDay(-1)">‹ 前日</button><b>' + jpDate(calDate) + '</b><button class="chip" onclick="calShiftDay(1)">翌日 ›</button><input type="date" value="' + calDate + '" onchange="calDate=this.value;renderStaffCal()" style="max-width:170px"></div>';
     html += '<div id="calAction"></div>';
-    html += '<div class="tt" style="margin-top:8px"><table><tr><th>時刻</th>' + cols.map(c=>'<th>' + c.label + '</th>').join('') + '</tr>';
-    for(let sl=0; sl<=77; sl++){
-      html += '<tr><td class="time">' + slotTime(sl) + '</td>';
-      cols.forEach(c=>{
-        const o = occMap[c.key + '|' + sl];
-        if(o && segStart[c.key + '|' + sl]){
-          const b = byId[o.booking_id];
-          const who = b.patients ? b.patients.name : (b.guest_name || '');
-          const cls = o.purpose==='ems_setup' ? 'seg-s' : o.purpose==='ems' ? 'seg-e' : 'seg-t';
-          const label = o.purpose==='ems_setup' ? 'EMS取付' : o.purpose==='ems' ? 'EMS' : (b.menu || '施術');
-          html += '<td rowspan="' + segStart[c.key + '|' + sl] + '"><div class="' + cls + '" onclick="calSelectBooking(\'' + b.id + '\')" style="padding:2px 4px;border-radius:4px;cursor:pointer;height:100%">' + who + '<br>' + label + '</div></td>';
-        } else if(o){
-          // セグメント継続中（rowspanで覆われている）→ セル自体を出さない
-        } else {
-          html += '<td onclick="gotoManual({date:calDate,startSlot:' + sl + ',staffId:' + (c.staffId ? '\'' + c.staffId + '\'' : 'null') + '})" style="cursor:pointer" title="タップで手動予約"></td>';
-        }
+    // 見出し
+    html += '<div style="display:flex;gap:4px;margin-top:8px"><div style="width:44px;flex:none"></div>'
+      + cols.map(c=>'<div style="flex:1;text-align:center;font-size:13px"><b>' + c.label + '</b></div>').join('') + '</div>';
+    // 本体（タイムライン）
+    html += '<div style="display:flex;gap:4px">' + tlAxis();
+    cols.forEach(c=>{
+      html += '<div data-staff="' + (c.staffId || '') + '" onclick="tlColClick(event,this)" style="position:relative;flex:1;height:' + (78*SLOT_PX) + 'px;border:1px solid #dde5dd;border-radius:6px;' + tlBg() + '">';
+      segs[c.key].forEach(sg=>{
+        const b = sg.booking;
+        const who = b.patients ? b.patients.name : (b.guest_name || '');
+        const label = sg.purpose==='ems_setup' ? 'EMS取付' : sg.purpose==='ems' ? 'EMS' : (b.menu || '施術');
+        const bg = sg.purpose==='treatment' ? staffColor(b.assigned_staff_id) : sg.purpose==='ems' ? '#d7e8f7' : '#f7e3b0';
+        html += '<div onclick="event.stopPropagation();calSelectBooking(\'' + b.id + '\')" style="position:absolute;left:2px;right:2px;top:' + (sg.start*SLOT_PX + 1) + 'px;height:' + (sg.len*SLOT_PX - 2) + 'px;background:' + bg + ';border-radius:4px;padding:1px 4px;font-size:11px;line-height:1.35;overflow:hidden;cursor:pointer;box-sizing:border-box">'
+          + '<b>' + slotTime(sg.start) + '</b> ' + who + '<br>' + label + '</div>';
       });
-      html += '</tr>';
-    }
-    html += '</table></div><p class="meta">空き枠をタップすると、その担当・時刻で手動予約が開きます。予約をタップすると、コピー追加やキャンセルができます。</p>';
+      html += '</div>';
+    });
+    html += '</div><p class="meta">空き枠をタップすると、その担当・時刻で手動予約が開きます。予約をタップすると、コピー追加やキャンセルができます。枠は10分単位で正確にそろっています。</p>';
     el.innerHTML = html;
     calSelected = null;
+  }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
+}
+function tlColClick(ev, col){
+  if(ev.target !== col) return;
+  const rect = col.getBoundingClientRect();
+  const slot = Math.floor((ev.clientY - rect.top) / SLOT_PX);
+  if(slot < 0 || slot > 77) return;
+  gotoManual({ date: calDate, startSlot: slot, staffId: col.dataset.staff || null });
+}
+async function renderCalGrid(){
+  const el = document.getElementById('stCal');
+  const base = new Date(calDate + 'T00:00:00');
+  const monday = new Date(base); monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+  const days = Array.from({length:7}, (_,k)=>{ const d = new Date(monday); d.setDate(monday.getDate()+k); return fmtDate(d); });
+  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + '<p class="meta">読み込み中…</p>';
+  try{
+    const rows = await rest('bookings?select=*,patients(name)&status=eq.booked&service_date=gte.' + days[0] + '&service_date=lte.' + days[6] + '&order=start_slot', {}, staffToken);
+    const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+    let html = '<h2>予約カレンダー（一覧）</h2>' + calHeader();
+    html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button class="chip" onclick="calShiftWeek(-7)">‹ 前週</button><b>' + jpDate(days[0]) + '〜' + jpDate(days[6]) + '</b><button class="chip" onclick="calShiftWeek(7)">翌週 ›</button></div>';
+    html += '<div style="display:flex;gap:4px"><div style="width:44px;flex:none"></div>'
+      + days.map(ds=>{ const d = new Date(ds + 'T00:00:00'); return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b></div>'; }).join('') + '</div>';
+    html += '<div style="display:flex;gap:4px">' + tlAxis();
+    days.forEach(ds=>{
+      const dayRows = rows.filter(b=>b.service_date===ds);
+      // レーン割り当て（重なる予約を横に並べる）
+      const lanes = [];
+      const placed = dayRows.map(b=>{
+        const st = b.start_slot, en = b.start_slot + b.treatment_slots + b.ems_slots;
+        let li = lanes.findIndex(e=>e <= st);
+        if(li < 0){ lanes.push(en); li = lanes.length - 1; } else lanes[li] = en;
+        return { b, lane: li };
+      });
+      const nLanes = Math.max(1, lanes.length);
+      html += '<div style="position:relative;flex:1;height:' + (78*SLOT_PX) + 'px;border:1px solid #dde5dd;border-radius:6px;' + tlBg() + '">';
+      placed.forEach(({b, lane})=>{
+        const who = b.patients ? b.patients.name : (b.guest_name || '');
+        const stName = (STAFF.find(x=>x.id===b.assigned_staff_id)||{}).name || (b.setup_staff_id ? (STAFF.find(x=>x.id===b.setup_staff_id)||{}).name : '');
+        const dur = b.treatment_slots + b.ems_slots;
+        html += '<div onclick="calGoDay(\'' + ds + '\')" style="position:absolute;top:' + (b.start_slot*SLOT_PX + 1) + 'px;height:' + (dur*SLOT_PX - 2) + 'px;left:calc(' + (lane*100/nLanes) + '% + 1px);width:calc(' + (100/nLanes) + '% - 2px);background:' + staffColor(b.assigned_staff_id || b.setup_staff_id) + ';border-radius:4px;padding:1px 3px;font-size:10px;line-height:1.3;overflow:hidden;cursor:pointer;box-sizing:border-box">'
+          + '<b>' + slotTime(b.start_slot) + '</b> ' + who + '<br>' + stName + ' ' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '<br>【' + b.purpose + '】' : '') + '</div>';
+      });
+      html += '</div>';
+    });
+    html += '</div>';
+    html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + STAFF.map(st=>'<span style="font-size:11px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + staffColor(st.id) + ';vertical-align:middle"></span> ' + st.name + '</span>').join('') + '</div>';
+    html += '<p class="meta">全員の予約を1週間ぶん、時間枠にそろえて表示しています。日付をタップすると、その日の詳細（日表示）が開きます。</p>';
+    el.innerHTML = html;
   }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
 }
 function calShiftDay(d){
