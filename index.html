@@ -41,12 +41,16 @@
   .tt td.time { white-space:nowrap; color:#8a8271; width:52px; }
   .seg-t { background:#dcead9; } .seg-e { background:#f6e7c3; } .seg-s { background:#dde6f2; }
   .tabs { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:12px; }
+  .staffmenu { display:flex; width:100%; background:#eef5ee; border:1px solid #b9d2ba; border-radius:8px; overflow:hidden; margin-bottom:12px; }
+  .staffmenu button { flex:1; padding:11px 2px; background:transparent; border:none; border-right:1px solid #d5e2d5; font-size:12.5px; cursor:pointer; color:#33502f; white-space:nowrap; }
+  .staffmenu button:last-child { border-right:none; }
+  .staffmenu button.active { background:#5b7a5e; color:#fff; font-weight:700; }
   .logout { float:right; font-size:12px; background:none; border:none; color:#fff; text-decoration:underline; cursor:pointer; }
 </style>
 </head>
 <body>
 <header>
-  <h1>横浜文庫鍼灸院・整体院 予約</h1>
+  <h1>横浜文庫鍼灸院・整体院 予約 <span id="staffBadge" class="hidden" style="font-size:12px;background:#fff;color:#5b7a5e;border-radius:999px;padding:2px 10px;margin-left:6px;vertical-align:middle">スタッフ管理用</span></h1>
   <p>金沢文庫駅 徒歩1分</p>
 </header>
 <main>
@@ -159,13 +163,13 @@
 <div class="card hidden" id="staffCard">
   <button class="logout" style="color:#5b7a5e" onclick="logout()">ログアウト</button>
   <h2>スタッフ画面</h2>
-  <div class="tabs">
-    <button class="chip active" data-st="cal" onclick="staffTab(this)">予約カレンダー</button>
-    <button class="chip" data-st="new" onclick="staffTab(this)">新規予約の確認</button>
-    <button class="chip" data-st="manual" onclick="staffTab(this)">手動予約</button>
-    <button class="chip" data-st="pat" onclick="staffTab(this)">患者登録・編集</button>
-    <button class="chip" data-st="hist" onclick="staffTab(this)">履歴確認</button>
-    <button class="chip" data-st="att" onclick="staffTab(this)">勤怠・シフト</button>
+  <div class="staffmenu">
+    <button class="active" data-st="cal" onclick="staffTab(this)">予約カレンダー</button>
+    <button data-st="new" onclick="staffTab(this)">新規予約の確認</button>
+    <button data-st="manual" onclick="staffTab(this)">手動予約</button>
+    <button data-st="pat" onclick="staffTab(this)">患者登録・編集</button>
+    <button data-st="hist" onclick="staffTab(this)">履歴確認</button>
+    <button data-st="att" onclick="staffTab(this)">勤怠・シフト</button>
   </div>
   <div id="stNew" class="hidden"></div>
   <div id="stCal"></div>
@@ -241,9 +245,10 @@ function gateTab(t){
   document.getElementById('gatePatientForm').classList.toggle('hidden', t!=='patient');
   document.getElementById('gateStaffForm').classList.toggle('hidden', t!=='staff');
 }
-function logout(){ ME = null; staffToken = null; localStorage.removeItem('clinic_staff_token'); localStorage.removeItem('clinic_staff_refresh'); show('gateCard'); applyGateMode(); }
+function logout(){ ME = null; staffToken = null; const bd = document.getElementById('staffBadge'); if(bd) bd.classList.add('hidden'); localStorage.removeItem('clinic_staff_token'); localStorage.removeItem('clinic_staff_refresh'); show('gateCard'); applyGateMode(); }
 async function enterStaff(){
   STAFF = await rest('staff?select=*&order=display_order', {}, staffToken);
+  document.getElementById('staffBadge').classList.remove('hidden');
   show('staffCard');
   renderStaffCal();
 }
