@@ -11,6 +11,7 @@
   header h1 { font-size:17px; margin:0; }
   header p { margin:2px 0 0; font-size:12px; opacity:.85; }
   main { max-width:760px; margin:0 auto; padding:16px; }
+  body.wide main { max-width:1560px; }
   .card { background:#fff; border-radius:14px; padding:18px; margin-bottom:14px; box-shadow:0 1px 4px rgba(60,50,30,.08); }
   h2 { font-size:15px; margin:0 0 12px; }
   label { display:block; font-size:13px; color:#6b6455; margin:12px 0 5px; }
@@ -177,6 +178,20 @@
   </div>
   <div id="stNew" class="hidden"></div>
   <div id="stCal"></div>
+  <div id="movePanel" class="hidden">
+    <h2>予約の変更</h2>
+    <div id="moveInfo" style="font-size:15px;line-height:1.9"></div>
+    <label>新しい日付</label>
+    <input type="date" id="mv2Date">
+    <label>新しい開始時刻</label>
+    <select id="mv2Start"></select>
+    <div class="err" id="mvErr"></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn" style="flex:1" onclick="doMoveBooking2()">変更する</button>
+      <button class="btn sub" style="flex:1" onclick="closeMoveScreen()">戻る</button>
+    </div>
+    <div id="moveExtra" style="margin-top:16px"></div>
+  </div>
   <div id="stManual" class="hidden"></div>
   <div id="stPat" class="hidden"></div>
   <div id="stHist" class="hidden"></div>
@@ -227,6 +242,7 @@ function jpDate(ds){ const d = new Date(ds + 'T00:00:00'); return (d.getMonth()+
 function show(id){ ['gateCard','homeCard','bookCard','confirmCard','doneCard','mineCard','histCard','staffCard'].forEach(x=>document.getElementById(x).classList.toggle('hidden', x!==id)); window.scrollTo(0,0); }
 function errShow(id, msg){ const e = document.getElementById(id); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
 function applyGateMode(){
+  if(PAGE_MODE === 'staff') document.body.classList.add('wide');
   // 患者用ページではスタッフ入口を、スタッフ用ページでは患者入口を出さない
   if(PAGE_MODE === 'patient'){
     document.getElementById('gateStaff').style.display = 'none';
@@ -252,6 +268,7 @@ function gateTab(t){
 function logout(){ ME = null; staffToken = null; const bd = document.getElementById('staffBadge'); if(bd) bd.classList.add('hidden'); localStorage.removeItem('clinic_staff_token'); localStorage.removeItem('clinic_staff_refresh'); show('gateCard'); applyGateMode(); }
 async function enterStaff(){
   STAFF = await rest('staff?select=*&order=display_order', {}, staffToken);
+  document.body.classList.add('wide');
   document.getElementById('staffBadge').classList.remove('hidden');
   show('staffCard');
   renderStaffCal();
@@ -627,7 +644,7 @@ async function renderStaffNew(){
   const el = document.getElementById('stNew');
   el.innerHTML = '<p class="meta">読み込み中…</p>';
   try{
-    const rows = await rest('bookings?select=*,patients(name)&status=eq.booked&staff_confirmed=eq.false&order=created_at.desc&limit=50', {}, staffToken);
+    const rows = await rest('bookings?select=*,patients(name,patient_code)&status=eq.booked&staff_confirmed=eq.false&order=created_at.desc&limit=50', {}, staffToken);
     if(!rows.length){ el.innerHTML = '<p class="meta">未確認の新規予約はありません</p>'; return; }
     const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
     el.innerHTML = '<h2>新規予約の確認</h2>' + rows.map(b=>{
@@ -774,6 +791,7 @@ async function renderCalMonth(){
   const today = fmtDate(new Date());
   el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips() + '<p class="meta">読み込み中…</p>';
   let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips();
+  window._gridBk = {};
   for(let k=0; k<weeks.length; k++){
     const isThisWeek = weeks[k].days.includes(today);
     html += '<h3 id="mw' + k + '" style="margin:16px 0 6px">' + weeks[k].label + '（' + jpDate(weeks[k].days[0]) + '〜' + jpDate(weeks[k].days[6]) + '）' + (isThisWeek ? ' ← 今週' : '') + '</h3>';
@@ -786,13 +804,13 @@ async function renderCalMonth(){
 async function buildWeekGrid(days){
   const rows = await rest('bookings?select=*,patients(name)&status=eq.booked&service_date=gte.' + days[0] + '&service_date=lte.' + days[6] + '&order=start_slot', {}, staffToken);
   const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
-  window._gridBk = {}; rows.forEach(b=>window._gridBk[b.id] = b);
+  window._gridBk = window._gridBk || {}; rows.forEach(b=>window._gridBk[b.id] = b);
   const start = 0, end = 77; // 8:00〜21:00 を10分刻みで全部表示
   const hgt = (end - start + 1) * SLOT_PX;
   const today = fmtDate(new Date());
   let html = '<div style="display:flex;gap:4px"><div style="width:44px;flex:none"></div>'
     + days.map(ds=>{ const d = new Date(ds + 'T00:00:00');
-      return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b></div>'; }).join('') + '</div>';
+      return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer;background:#eef5ee;border-radius:6px;padding:5px 0"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b></div>'; }).join('') + '</div>';
   html += '<div style="display:flex;gap:4px">' + tlAxis(start, end);
   days.forEach(ds=>{
     const dayRows = rows.filter(b=>b.service_date===ds && calBookingHit(b));
@@ -836,14 +854,11 @@ function showBkPopup(id){
     + '内容：' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '（' + b.purpose + '）' : '') + '<br>'
     + (stName ? '担当：' + stName + '<br>' : '')
     + (suName && b.booking_type === 'ems_only' ? 'EMS取り付け：' + suName + '<br>' : '')
+    + (b.patients && b.patients.patient_code ? '患者ID：' + b.patients.patient_code + '<br>' : '')
     + '</div>'
-    + (b.is_tentative ? '<div style="margin-top:10px"><button class="btn" style="width:100%" onclick="doSetTentative(\'' + b.id + '\', false)">本予約にする（回数を消費します）</button></div>' : '')
-    + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="showMoveForm(\'' + b.id + '\')">予約を変更</button>'
-    + '<button class="btn danger" style="flex:1" onclick="popupCancel(\'' + b.id + '\')">キャンセル</button></div>'
-    + '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sub" style="flex:1" onclick="closeBkPopup();calCopyBookingFrom(\'' + b.id + '\')">コピーして追加</button>'
-    + '<button class="btn sub" style="flex:1" onclick="closeBkPopup();staffNoShow(\'' + b.id + '\')">無断キャンセルにする</button></div>'
-    + '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sub" style="flex:1" onclick="closeBkPopup();calGoDay(\'' + b.service_date + '\')">この日の日表示を開く</button>'
-    + '<button class="btn" style="flex:1" onclick="closeBkPopup()">閉じる</button></div>';
+    + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="openMoveScreen(\'' + b.id + '\')">予約の変更</button>'
+    + '<button class="btn danger" style="flex:1" onclick="popupCancel(\'' + b.id + '\')">予約のキャンセル</button></div>'
+    + '<div style="margin-top:8px"><button class="btn sub" style="width:100%" onclick="closeBkPopup()">閉じる</button></div>';
   document.getElementById('bkModal').style.display = 'flex';
 }
 function closeBkPopup(){ document.getElementById('bkModal').style.display = 'none'; }
@@ -857,32 +872,64 @@ async function popupCancel(id){
     renderStaffCal();
   }catch(e){ toast('失敗：' + e.message); }
 }
-function showMoveForm(id){
+let moveTarget = null;
+function openMoveScreen(id){
   const b = (window._gridBk || {})[id];
   if(!b) return;
+  moveTarget = b;
+  closeBkPopup();
+  const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
   const who = b.patients ? b.patients.name : (b.guest_name || '');
+  const code = b.patients ? (b.patients.patient_code || '') : '';
+  const stName = (STAFF.find(x=>x.id===b.assigned_staff_id)||{}).name || '';
+  const end = b.start_slot + b.treatment_slots + b.ems_slots;
+  document.getElementById('moveInfo').innerHTML =
+    '<b>' + who + '</b> さん' + (code ? '（患者ID：' + code + '）' : '') + '<br>'
+    + '現在の予約：' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end) + '<br>'
+    + '内容：' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '（' + b.purpose + '）' : '')
+    + (stName ? '<br>担当：' + stName : '')
+    + '<br><span style="color:#667">内容・担当はそのままで、日付と開始時刻だけを変更します</span>';
+  document.getElementById('mv2Date').value = b.service_date;
   const opts = []; for(let sl=0; sl<=77; sl++) opts.push('<option value="' + sl + '"' + (sl===b.start_slot ? ' selected' : '') + '>' + slotTime(sl) + '</option>');
-  document.getElementById('bkModalBody').innerHTML =
-    '<div style="font-size:15px;line-height:1.8"><b>' + who + '</b> さんの予約を変更<br><span style="color:#667">内容・担当はそのままで、日付と開始時刻だけを変えます</span></div>'
-    + '<label>日付</label><input type="date" id="mvDate" value="' + b.service_date + '">'
-    + '<label>開始時刻</label><select id="mvStart">' + opts.join('') + '</select>'
-    + '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" style="flex:1" onclick="doMoveBooking(\'' + id + '\')">変更する</button>'
-    + '<button class="btn sub" style="flex:1" onclick="showBkPopup(\'' + id + '\')">戻る</button></div>';
+  document.getElementById('mv2Start').innerHTML = opts.join('');
+  errShow('mvErr','');
+  document.getElementById('moveExtra').innerHTML =
+    (b.is_tentative ? '<button class="btn sub" style="width:100%" onclick="moveSetTentative()">本予約にする（回数を消費します）</button>' : '')
+    + '<button class="btn sub" style="width:100%;margin-top:8px" onclick="moveNoShow()">無断キャンセルにする</button>';
+  document.getElementById('stCal').classList.add('hidden');
+  document.getElementById('movePanel').classList.remove('hidden');
+  window.scrollTo(0, 0);
 }
-async function doMoveBooking(id){
-  const d = document.getElementById('mvDate').value;
-  const st = parseInt(document.getElementById('mvStart').value);
-  if(!d){ toast('日付を選んでください'); return; }
+function closeMoveScreen(){
+  document.getElementById('movePanel').classList.add('hidden');
+  document.getElementById('stCal').classList.remove('hidden');
+}
+async function doMoveBooking2(){
+  if(!moveTarget) return;
+  const d = document.getElementById('mv2Date').value;
+  const st = parseInt(document.getElementById('mv2Start').value);
+  errShow('mvErr','');
+  if(!d){ errShow('mvErr','日付を選んでください'); return; }
   try{
-    await rpc('move_booking', { p_booking_id: id, p_new_date: d, p_new_start: st }, staffToken);
+    await rpc('move_booking', { p_booking_id: moveTarget.id, p_new_date: d, p_new_start: st }, staffToken);
     toast('予約を変更しました');
-    closeBkPopup();
+    closeMoveScreen();
     calDate = d; calMonth = d.slice(0,7);
     renderStaffCal();
   }catch(e){
-    if(e.message.includes('slot_conflict')) toast('その時間はすでに予約が入っています');
-    else toast('変更失敗：' + e.message);
+    if(e.message.includes('slot_conflict')) errShow('mvErr','その時間はすでに予約が入っています');
+    else errShow('mvErr','変更できませんでした：' + e.message);
   }
+}
+async function moveSetTentative(){
+  if(!moveTarget) return;
+  await doSetTentative(moveTarget.id, false);
+  closeMoveScreen();
+}
+async function moveNoShow(){
+  if(!moveTarget) return;
+  await staffNoShow(moveTarget.id);
+  closeMoveScreen();
 }
 async function renderCalWeek(){
   const el = document.getElementById('stCal');
@@ -899,7 +946,7 @@ async function renderCalDay(){
   const el = document.getElementById('stCal');
   el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips() + '<p class="meta">読み込み中…</p>';
   try{
-    const bookings = await rest('bookings?select=*,patients(name)&service_date=eq.' + calDate + '&status=eq.booked', {}, staffToken);
+    const bookings = await rest('bookings?select=*,patients(name,patient_code)&service_date=eq.' + calDate + '&status=eq.booked', {}, staffToken);
     const occ = await rest('slot_occupancies?select=*&service_date=eq.' + calDate, {}, staffToken);
     const dStart = 0, dEnd = 77; // 8:00〜21:00 を10分刻みで全部表示
     calDayStart = dStart;
