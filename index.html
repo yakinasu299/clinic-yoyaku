@@ -789,8 +789,8 @@ async function renderCalMonth(){
   const el = document.getElementById('stCal');
   const weeks = monthWeeks(calMonth);
   const today = fmtDate(new Date());
-  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips() + '<p class="meta">読み込み中…</p>';
-  let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips();
+  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips() + calMonthNav() + '<p class="meta">読み込み中…</p>';
+  let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips() + calMonthNav();
   window._gridBk = {};
   for(let k=0; k<weeks.length; k++){
     const isThisWeek = weeks[k].days.includes(today);
@@ -1000,6 +1000,24 @@ async function renderCalDay(){
   }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
 }
 function calGoDay(ds){ calDate = ds; calMonth = ds.slice(0,7); calView = 'day'; renderStaffCal(); }
+function monthAdd(ym, n){ const a = ym.split('-').map(Number); const d = new Date(a[0], a[1]-1+n, 1); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); }
+function calMonthNav(){
+  const nowM = fmtDate(new Date()).slice(0,7);
+  const minM = monthAdd(nowM, -3), maxM = monthAdd(nowM, 3);
+  return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">'
+    + '<button class="chip" onclick="calShiftMonth(-1)"' + (calMonth<=minM ? ' disabled style="opacity:.4"' : '') + '>‹ 前月</button>'
+    + '<b>' + calMonth.split('-')[0] + '年' + Number(calMonth.split('-')[1]) + '月</b>'
+    + '<button class="chip" onclick="calShiftMonth(1)"' + (calMonth>=maxM ? ' disabled style="opacity:.4"' : '') + '>翌月 ›</button>'
+    + '<span class="meta">（3ヶ月前〜3ヶ月後まで）</span></div>';
+}
+function calShiftMonth(n){
+  const nowM = fmtDate(new Date()).slice(0,7);
+  const minM = monthAdd(nowM, -3), maxM = monthAdd(nowM, 3);
+  const next = monthAdd(calMonth, n);
+  if(next < minM || next > maxM) return;
+  calMonth = next;
+  renderStaffCal();
+}
 let calDayStart = 0;
 function tlColClick(ev, col){
   if(ev.target !== col) return;
