@@ -370,10 +370,9 @@ function renderStaffChips(){
   if(main && capable(main)) tabs.push({ id: main.id, label: 'メイン：' + main.name });
   const subIds = (ME.sub_staff_ids && ME.sub_staff_ids.length) ? ME.sub_staff_ids : (ME.sub_staff_id ? [ME.sub_staff_id] : []);
   subIds.forEach(id=>{ const st = STAFF.find(x=>x.id===id); if(st && capable(st) && !tabs.some(t=>t.id===st.id)) tabs.push({ id: st.id, label: 'サブ：' + st.name }); });
-  STAFF.filter(x=>capable(x) && !tabs.some(t=>t.id===x.id)).forEach(x=>tabs.push({ id: x.id, label: x.name }));
-  if(bk.staffTab && !tabs.some(t=>t.id===bk.staffTab)) bk.staffTab = null;
-  sc.innerHTML = '<button class="chip' + (!bk.staffTab ? ' active' : '') + '" onclick="pickStaffTab(null)">おまかせ</button>'
-    + tabs.map(t=>'<button class="chip' + (bk.staffTab===t.id ? ' active' : '') + '" onclick="pickStaffTab(\'' + t.id + '\')">' + t.label + '</button>').join('');
+  if(!tabs.length) STAFF.filter(capable).forEach(x=>tabs.push({ id: x.id, label: x.name }));
+  if(!bk.staffTab || !tabs.some(t=>t.id===bk.staffTab)) bk.staffTab = tabs.length ? tabs[0].id : null;
+  sc.innerHTML = tabs.map(t=>'<button class="chip' + (bk.staffTab===t.id ? ' active' : '') + '" onclick="pickStaffTab(\'' + t.id + '\')">' + t.label + '</button>').join('');
 }
 function pickStaffTab(id){ bk.staffTab = id; bk.pick = null; renderStaffChips(); renderMatrix(); }
 function pickSlots(el){
@@ -445,7 +444,7 @@ async function renderMatrix(){
   }catch(e){ area.innerHTML = '<p class="meta">空き状況の取得に失敗しました</p>'; return; }
   const starts = new Set();
   Object.values(avail).forEach(m=>m.forEach((v,k)=>starts.add(k)));
-  const sorted = [...starts].sort((a,b)=>a-b);
+  const sorted = [...starts].sort((a,b)=>a-b).filter(s=>s<24||s>41);
   if(!sorted.length){ area.innerHTML = '<p class="meta">2週間以内に空きがありません</p>'; return; }
   let html = '<table><tr><th>時刻</th>' + days.map(d=>'<th>' + jpDate(fmtDate(d)) + '</th>').join('') + '</tr>';
   sorted.forEach(s=>{
@@ -531,6 +530,7 @@ async function showMine(){
     if(!rows || !rows.length){ list.innerHTML = '<p class="meta">予約はありません</p>'; return; }
     const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
     const stLabel = { booked:'予約済み', cancelled:'キャンセル済み', visited:'来院済み', no_show:'無断キャンセル' };
+    const todayStr = fmtDate(new Date());
     list.innerHTML = rows.map(b=>{
       const end = b.start_slot + b.treatment_slots + b.ems_slots;
       let line = '<b>' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end) + '</b>　' + typeLabel[b.booking_type];
@@ -539,7 +539,9 @@ async function showMine(){
       if(b.setup_staff_name) line += '　取り付け：' + b.setup_staff_name;
       if(b.is_extra_self_pay) line += '　自費追加';
       line += '　' + stLabel[b.status];
-      const btn = b.status==='booked' ? '<button class="chip" onclick="cancelMine(\'' + b.booking_id + '\', this)">キャンセル</button>' : '';
+      const btn = b.status!=='booked' ? '' : (b.service_date<=todayStr
+        ? '<span class="meta">当日のため、キャンセルはお電話またはLINEでお願いいたします</span>'
+        : '<button class="chip" onclick="cancelMine(\'' + b.booking_id + '\', this)">キャンセル</button>');
       const style = b.status==='booked' ? '' : ' style="opacity:.55"';
       return '<div class="rowline"' + style + '><span>' + line + '</span>' + btn + '</div>';
     }).join('');
@@ -1265,7 +1267,10 @@ async function cancelMine(id, btn){
   try{
     await rpc('cancel_booking_patient', { p_patient_code: ME.code, p_family_name: ME.fam, p_booking_id: id });
     showMine();
-  }catch(e){ alert('キャンセルできませんでした：' + e.message); }
+  }catch(e){
+    if(e.message.includes('same_day_cancel')) alert('当日のご予約のため、キャンセルはお電話またはLINEでお願いいたします');
+    else alert('キャンセルできませんでした：' + e.message);
+  }
 }
 </script>
 </body>
