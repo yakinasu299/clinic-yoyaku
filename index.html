@@ -160,14 +160,14 @@
   <button class="logout" style="color:#5b7a5e" onclick="logout()">ログアウト</button>
   <h2>スタッフ画面</h2>
   <div class="tabs">
-    <button class="chip active" data-st="new" onclick="staffTab(this)">新規予約の確認</button>
-    <button class="chip" data-st="cal" onclick="staffTab(this)">予約カレンダー</button>
+    <button class="chip active" data-st="cal" onclick="staffTab(this)">予約カレンダー</button>
+    <button class="chip" data-st="new" onclick="staffTab(this)">新規予約の確認</button>
     <button class="chip" data-st="manual" onclick="staffTab(this)">手動予約</button>
     <button class="chip" data-st="pat" onclick="staffTab(this)">患者登録・編集</button>
     <button class="chip" data-st="att" onclick="staffTab(this)">勤怠・シフト</button>
   </div>
-  <div id="stNew"></div>
-  <div id="stCal" class="hidden"></div>
+  <div id="stNew" class="hidden"></div>
+  <div id="stCal"></div>
   <div id="stManual" class="hidden"></div>
   <div id="stPat" class="hidden"></div>
   <div id="stAtt" class="hidden"></div>
@@ -240,7 +240,7 @@ function logout(){ ME = null; staffToken = null; localStorage.removeItem('clinic
 async function enterStaff(){
   STAFF = await rest('staff?select=*&order=display_order', {}, staffToken);
   show('staffCard');
-  renderStaffNew();
+  renderStaffCal();
 }
 async function tryRestoreStaff(){
   const rt = localStorage.getItem('clinic_staff_refresh');
@@ -281,9 +281,15 @@ async function renderHome(){
   document.getElementById('homeTitle').textContent = ME.name + ' さん';
   let info = '';
   if(ME.billing === 'course'){
-    let rem = null;
-    try{ rem = await rpc('course_remaining', { p_patient_id: ME.patient_id, p_target: fmtDate(new Date()) }); }catch(e){}
-    info += '定額コース' + (ME.course_menu ? '（' + ME.course_menu + '）' : '') + '　今月の残り：' + (rem === null ? '―' : rem + ' 回') + '<br>';
+    let rem = null, per = null;
+    const todayD = fmtDate(new Date());
+    try{ rem = await rpc('course_remaining', { p_patient_id: ME.patient_id, p_target: todayD }); }catch(e){}
+    if(ME.contract_start_date){ try{ const rows = await rpc('course_period', { p_contract: ME.contract_start_date, p_target: todayD }); per = (rows || [])[0]; }catch(e){} }
+    const fd = d => { if(!d) return ''; const x = new Date(d + 'T00:00:00'); return (x.getMonth()+1) + '月' + x.getDate() + '日'; };
+    info += '定額コース' + (ME.course_menu ? '（' + ME.course_menu + '）' : '') + (ME.course_per_month ? '　月' + ME.course_per_month + '回' : '') + '<br>';
+    if(ME.contract_start_date) info += '契約日：' + fd(ME.contract_start_date) + '<br>';
+    if(per) info += '今の期間：' + fd(per.period_start) + '〜' + fd(per.period_end) + '　あと ' + (rem === null ? '―' : '<b>' + rem + '回</b>') + ' ご予約いただけます<br>';
+    else info += '今の期間の残り：' + (rem === null ? '―' : rem + ' 回') + '<br>';
   } else {
     info += '料金種別：自費<br>';
   }
