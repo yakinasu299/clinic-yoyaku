@@ -608,6 +608,25 @@ let calDate = fmtDate(new Date());
 let calView = 'month'; // month | week | day（初期表示は月）
 let calMonth = fmtDate(new Date()).slice(0,7); // YYYY-MM
 let calSelected = null; // 日表示で選択中の予約
+let calStaffSel = null; // null=全員 / [staffId,...]=選択中の担当者
+function calFilterChips(){
+  const all = !calStaffSel;
+  return '<div class="chips" style="margin-bottom:8px"><button class="chip' + (all ? ' active' : '') + '" onclick="calStaffSel=null;renderStaffCal()">全員</button>'
+    + STAFF.map(st=>{
+      const on = !!calStaffSel && calStaffSel.includes(st.id);
+      return '<button class="chip' + (on ? ' active' : '') + '" onclick="calToggleStaff(\'' + st.id + '\')">' + st.name + '</button>';
+    }).join('') + '</div>';
+}
+function calToggleStaff(id){
+  if(!calStaffSel) calStaffSel = [id];
+  else if(calStaffSel.includes(id)){ calStaffSel = calStaffSel.filter(x=>x!==id); if(!calStaffSel.length) calStaffSel = null; }
+  else calStaffSel = calStaffSel.concat([id]);
+  renderStaffCal();
+}
+function calBookingHit(b){
+  if(!calStaffSel) return true;
+  return calStaffSel.includes(b.assigned_staff_id) || calStaffSel.includes(b.setup_staff_id);
+}
 const WD = ['日','月','火','水','木','金','土'];
 function donut(pct){
   const r = 15, c = 2 * Math.PI * r;
@@ -622,14 +641,19 @@ function calHeader(){
     + '</div>';
 }
 async function dayUtil(ds){
-  // その日の稼働率：占有コマ総数 ÷（営業コマ数 × リソース数5）
+  // その日の稼働率：占有コマ総数 ÷（営業コマ数 × リソース数）。担当フィルタ時はその担当分だけ
   try{
     const [ranges, occ] = await Promise.all([
       rpc('open_ranges', { p_date: ds }, staffToken),
-      rest('slot_occupancies?select=slot_no&service_date=eq.' + ds, {}, staffToken)
+      rest('slot_occupancies?select=resource_key,slot_no&service_date=eq.' + ds, {}, staffToken)
     ]);
     const open = (ranges || []).reduce((a,r)=>a + (r.end_slot - r.start_slot + 1), 0);
     if(!open) return { pct:0, count:0 };
+    if(calStaffSel){
+      const keys = calStaffSel.map(id=>'staff:' + id);
+      const n = occ.filter(o=>keys.includes(o.resource_key)).length;
+      return { pct: Math.min(100, n / (open * calStaffSel.length) * 100), open };
+    }
     return { pct: Math.min(100, occ.length / (open * 5) * 100), open };
   }catch(e){ return { pct:0, count:0 }; }
 }
@@ -649,15 +673,15 @@ async function renderCalMonth(){
   el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + '<p class="meta">読み込み中…</p>';
   let counts = {};
   try{
-    const rows = await rest('bookings?select=service_date&status=eq.booked&service_date=gte.' + from + '&service_date=lte.' + to, {}, staffToken);
-    rows.forEach(r=>counts[r.service_date] = (counts[r.service_date] || 0) + 1);
+    const rows = await rest('bookings?select=service_date,assigned_staff_id,setup_staff_id&status=eq.booked&service_date=gte.' + from + '&service_date=lte.' + to, {}, staffToken);
+    rows.filter(calBookingHit).forEach(r=>counts[r.service_date] = (counts[r.service_date] || 0) + 1);
   }catch(e){}
   const utils = {};
   await Promise.all(Array.from({length: daysInMonth}, (_,k)=>{
     const ds = calMonth + '-' + String(k+1).padStart(2,'0');
     return dayUtil(ds).then(u=>utils[ds] = u.pct);
   }));
-  let html = '<h2>予約カレンダー</h2>' + calHeader();
+  let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips();
   html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button class="chip" onclick="calShiftMonth(-1)">‹ 前月</button><b>' + y + '年' + m + '月</b><button class="chip" onclick="calShiftMonth(1)">翌月 ›</button></div>';
   html += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">';
   html += ['月','火','水','木','金','土','日'].map(w=>'<div style="text-align:center;font-size:12px;color:#5b7a5e"><b>' + w + '</b></div>').join('');
@@ -682,7 +706,39 @@ function calShiftMonth(d){
   renderStaffCal();
 }
 function calGoDay(ds){ calDate = ds; calView = 'day'; renderStaffCal(); }
+async function renderCalWeekSingle(staffId){
+  const el = document.getElementById('stCal');
+  const st = STAFF.find(x=>x.id===staffId) || { name:'' };
+  const base = new Date(calDate + 'T00:00:00');
+  const monday = new Date(base); monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+  const days = Array.from({length:7}, (_,k)=>{ const d = new Date(monday); d.setDate(monday.getDate()+k); return fmtDate(d); });
+  el.innerHTML = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips() + '<p class="meta">読み込み中…</p>';
+  try{
+    const rows = await rest('bookings?select=*,patients(name)&status=eq.booked&service_date=gte.' + days[0] + '&service_date=lte.' + days[6], {}, staffToken);
+    const mine = rows.filter(b=>b.assigned_staff_id===staffId || b.setup_staff_id===staffId);
+    const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
+    let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips();
+    html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button class="chip" onclick="calShiftWeek(-7)">‹ 前週</button><b>' + st.name + ' さんの週表</b><button class="chip" onclick="calShiftWeek(7)">翌週 ›</button></div>';
+    html += '<div class="tt"><table><tr><th>時刻</th>' + days.map(ds=>{ const d = new Date(ds + 'T00:00:00'); return '<th onclick="calGoDay(\'' + ds + '\')" style="cursor:pointer">' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</th>'; }).join('') + '</tr>';
+    for(let h=0; h<13; h++){
+      const slot0 = h * 6; // 8:00 + h時間（1時間=6コマ）
+      html += '<tr><td class="time">' + slotTime(slot0) + '</td>';
+      days.forEach(ds=>{
+        const cell = mine.filter(b=>b.service_date===ds && b.start_slot < slot0 + 6 && slot0 < b.start_slot + b.treatment_slots + b.ems_slots + (b.booking_type==='ems_only' ? 1 : 0));
+        html += '<td>' + cell.map(b=>{
+          const who = b.patients ? b.patients.name : (b.guest_name || '');
+          const role = b.assigned_staff_id===staffId ? (b.menu || typeLabel[b.booking_type]) : 'EMS取付';
+          return '<div class="seg-t" style="padding:2px 4px;margin:1px 0;border-radius:4px">' + who + '<br>' + slotTime(b.start_slot) + '〜' + slotTime(b.start_slot + b.treatment_slots + b.ems_slots) + ' ' + role + '</div>';
+        }).join('') + '</td>';
+      });
+      html += '</tr>';
+    }
+    html += '</table></div><p class="meta">日付の見出しをタップすると、その日の予約枠が開きます。</p>';
+    el.innerHTML = html;
+  }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
+}
 async function renderCalWeek(){
+  if(calStaffSel && calStaffSel.length === 1) return renderCalWeekSingle(calStaffSel[0]);
   const el = document.getElementById('stCal');
   const base = new Date(calDate + 'T00:00:00');
   const monday = new Date(base); monday.setDate(base.getDate() - ((base.getDay() + 6) % 7));
@@ -691,12 +747,12 @@ async function renderCalWeek(){
   const from = days[0], to = days[6];
   let counts = {};
   try{
-    const rows = await rest('bookings?select=service_date&status=eq.booked&service_date=gte.' + from + '&service_date=lte.' + to, {}, staffToken);
-    rows.forEach(r=>counts[r.service_date] = (counts[r.service_date] || 0) + 1);
+    const rows = await rest('bookings?select=service_date,assigned_staff_id,setup_staff_id&status=eq.booked&service_date=gte.' + from + '&service_date=lte.' + to, {}, staffToken);
+    rows.filter(calBookingHit).forEach(r=>counts[r.service_date] = (counts[r.service_date] || 0) + 1);
   }catch(e){}
   const utils = {};
   await Promise.all(days.map(ds=>dayUtil(ds).then(u=>utils[ds] = u.pct)));
-  let html = '<h2>予約カレンダー</h2>' + calHeader();
+  let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips();
   html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><button class="chip" onclick="calShiftWeek(-7)">‹ 前週</button><b>' + jpDate(from) + '〜' + jpDate(to) + '</b><button class="chip" onclick="calShiftWeek(7)">翌週 ›</button></div>';
   html += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">';
   days.forEach(ds=>{
@@ -722,7 +778,8 @@ async function renderCalDay(){
     const byId = {}; bookings.forEach(b=>byId[b.id]=b);
     const occMap = {}; // resource|slot -> occ
     occ.forEach(o=>{ if(byId[o.booking_id]) occMap[o.resource_key + '|' + o.slot_no] = o; });
-    const cols = STAFF.map(st=>({ key:'staff:' + st.id, label: st.name, staffId: st.id })).concat([{ key:'ems:main', label:'EMS', staffId:null }]);
+    const cols = STAFF.filter(st=>!calStaffSel || calStaffSel.includes(st.id)).map(st=>({ key:'staff:' + st.id, label: st.name, staffId: st.id }))
+      .concat(calStaffSel ? [] : [{ key:'ems:main', label:'EMS', staffId:null }]);
     // 列ごとにセグメント開始位置とrowspanを計算
     const segStart = {}; // resource|slot -> rowspan
     cols.forEach(c=>{
@@ -737,7 +794,7 @@ async function renderCalDay(){
         } else s++;
       }
     });
-    let html = '<h2>予約カレンダー</h2>' + calHeader();
+    let html = '<h2>予約カレンダー</h2>' + calHeader() + calFilterChips();
     html += '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="chip" onclick="calShiftDay(-1)">‹ 前日</button><b>' + jpDate(calDate) + '</b><button class="chip" onclick="calShiftDay(1)">翌日 ›</button><input type="date" value="' + calDate + '" onchange="calDate=this.value;renderStaffCal()" style="max-width:170px"></div>';
     html += '<div id="calAction"></div>';
     html += '<div class="tt" style="margin-top:8px"><table><tr><th>時刻</th>' + cols.map(c=>'<th>' + c.label + '</th>').join('') + '</tr>';
