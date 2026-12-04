@@ -756,6 +756,23 @@ function tlAxis(start, end){
   }
   return h + '</div>';
 }
+function tlAxisV(V){
+  let h = '<div style="position:relative;width:44px;flex:none;height:' + (V.length*SLOT_PX) + 'px">';
+  V.forEach((sl, i)=>{
+    if(sl % 6 === 0) h += '<div style="position:absolute;top:' + (i*SLOT_PX - 7) + 'px;right:4px;font-size:11px;color:#445;font-weight:600">' + slotTime(sl) + '</div>';
+    else h += '<div style="position:absolute;top:' + (i*SLOT_PX - 5) + 'px;right:4px;font-size:8px;color:#a8b3a8">' + ((sl % 6) * 10) + '</div>';
+  });
+  return h + '</div>';
+}
+const TL_GRID = 'background:repeating-linear-gradient(to bottom, #e7ede7 0, #e7ede7 1px, transparent 1px, transparent ' + SLOT_PX + 'px);';
+function openSlotSet(ranges){ const st = new Set(); (ranges||[]).forEach(r=>{ for(let sl=r.range_start; sl<=r.range_end; sl++) st.add(sl); }); return st; }
+function greyBands(V, openSet){
+  let h = ''; let runStart = -1;
+  const flush = endIdx => { if(runStart >= 0){ h += '<div style="position:absolute;left:0;right:0;top:' + (runStart*SLOT_PX) + 'px;height:' + ((endIdx-runStart)*SLOT_PX) + 'px;background:#dcdcdc"></div>'; runStart = -1; } };
+  V.forEach((sl, i)=>{ if(!openSet.has(sl)){ if(runStart < 0) runStart = i; } else flush(i); });
+  flush(V.length);
+  return h;
+}
 function tlBg(start){
   return 'background:repeating-linear-gradient(to bottom, #e7ede7 0, #e7ede7 1px, transparent 1px, transparent ' + SLOT_PX + 'px), repeating-linear-gradient(to bottom, #c9d6c9 0, #c9d6c9 1px, transparent 1px, transparent ' + (SLOT_PX*6) + 'px);background-position:0 0, 0 ' + (-(start % 6) * SLOT_PX) + 'px;';
 }
@@ -794,24 +811,38 @@ async function renderCalMonth(){
   window._gridBk = {};
   for(let k=0; k<weeks.length; k++){
     const isThisWeek = weeks[k].days.includes(today);
-    html += '<h3 id="mw' + k + '" style="margin:16px 0 6px">' + weeks[k].label + '（' + jpDate(weeks[k].days[0]) + '〜' + jpDate(weeks[k].days[6]) + '）' + (isThisWeek ? ' ← 今週' : '') + '</h3>';
-    html += await buildWeekGrid(weeks[k].days);
+    html += '<h3 id="mw' + k + '" style="margin:16px 0 6px;position:sticky;top:0;background:#fff;z-index:5;padding:6px 0">' + weeks[k].label + '（' + jpDate(weeks[k].days[0]) + '〜' + jpDate(weeks[k].days[6]) + '）' + (isThisWeek ? ' ← 今週' : '') + '</h3>';
+    html += await buildWeekGrid(weeks[k].days, weeks[k].label);
   }
   el.innerHTML = html;
   const tw = weeks.findIndex(w=>w.days.includes(today));
   if(tw > 0){ const t = document.getElementById('mw' + tw); if(t) t.scrollIntoView({ block:'start' }); }
 }
-async function buildWeekGrid(days){
-  const rows = await rest('bookings?select=*,patients(name)&status=eq.booked&service_date=gte.' + days[0] + '&service_date=lte.' + days[6] + '&order=start_slot', {}, staffToken);
+async function buildWeekGrid(days, weekLabel){
+  const rows = await rest('bookings?select=*,patients(name,patient_code)&status=eq.booked&service_date=gte.' + days[0] + '&service_date=lte.' + days[6] + '&order=start_slot', {}, staffToken);
   const typeLabel = { treatment:'施術', ems_only:'EMSのみ', treatment_ems:'施術＋EMS' };
   window._gridBk = window._gridBk || {}; rows.forEach(b=>window._gridBk[b.id] = b);
-  const start = 0, end = 77; // 8:00〜21:00 を10分刻みで全部表示
-  const hgt = (end - start + 1) * SLOT_PX;
+  const rangesByDay = {}; const openByDay = {};
+  const vset = new Set();
+  for(const ds of days){
+    let ranges = [];
+    try{ ranges = await rpc('open_ranges', { p_date: ds }); }catch(e){ ranges = []; }
+    rangesByDay[ds] = ranges;
+    openByDay[ds] = openSlotSet(ranges);
+    openByDay[ds].forEach(sl=>vset.add(sl));
+  }
+  rows.forEach(b=>{ const en = b.start_slot + b.treatment_slots + b.ems_slots; for(let sl=b.start_slot; sl<en; sl++) vset.add(sl); });
+  let V = [...vset].sort((a,b)=>a-b);
+  if(!V.length) V = Array.from({length:78}, (_,i)=>i);
+  const idx = {}; V.forEach((sl,i)=>idx[sl]=i);
+  const hgt = V.length * SLOT_PX;
   const today = fmtDate(new Date());
-  let html = '<div style="display:flex;gap:4px"><div style="width:44px;flex:none"></div>'
+  const railHead = weekLabel ? '<div style="width:20px;flex:none"></div>' : '';
+  const rail = weekLabel ? '<div style="width:20px;flex:none"><div style="position:sticky;top:44px;writing-mode:vertical-rl;font-size:13px;font-weight:700;color:#5b7a5e;letter-spacing:2px">' + weekLabel + '</div></div>' : '';
+  let html = '<div style="display:flex;gap:4px">' + railHead + '<div style="width:44px;flex:none"></div>'
     + days.map(ds=>{ const d = new Date(ds + 'T00:00:00');
       return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer;background:#eef5ee;border-radius:6px;padding:5px 0"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b></div>'; }).join('') + '</div>';
-  html += '<div style="display:flex;gap:4px">' + tlAxis(start, end);
+  html += '<div style="display:flex;gap:4px">' + rail + tlAxisV(V);
   days.forEach(ds=>{
     const dayRows = rows.filter(b=>b.service_date===ds && calBookingHit(b));
     const lanes = [];
@@ -823,19 +854,22 @@ async function buildWeekGrid(days){
     });
     const nLanes = Math.max(1, lanes.length);
     const frame = ds === today ? 'outline:2px solid #5b7a5e;outline-offset:-2px;' : '';
-    html += '<div onclick="calGoDay(\'' + ds + '\')" style="position:relative;flex:1;height:' + hgt + 'px;border:1px solid #dde5dd;border-radius:6px;cursor:pointer;' + frame + tlBg(start) + '">';
+    html += '<div onclick="calGoDay(\'' + ds + '\')" style="position:relative;flex:1;height:' + hgt + 'px;border:1px solid #dde5dd;border-radius:6px;cursor:pointer;' + frame + TL_GRID + '">';
+    html += greyBands(V, openByDay[ds]);
     placed.forEach(({b, lane})=>{
       const who = b.patients ? b.patients.name : (b.guest_name || '');
       const stName = (STAFF.find(x=>x.id===b.assigned_staff_id)||{}).name || (b.setup_staff_id ? (STAFF.find(x=>x.id===b.setup_staff_id)||{}).name : '');
       const dur = b.treatment_slots + b.ems_slots;
-      html += '<div onclick="event.stopPropagation();showBkPopup(\'' + b.id + '\')" style="position:absolute;top:' + ((b.start_slot - start)*SLOT_PX + 1) + 'px;height:' + (dur*SLOT_PX - 2) + 'px;left:calc(' + (lane*100/nLanes) + '% + 1px);width:calc(' + (100/nLanes) + '% - 2px);' + bkBg(b, staffColor(b.assigned_staff_id || b.setup_staff_id)) + 'border-radius:4px;padding:1px 3px;font-size:10px;line-height:1.3;overflow:hidden;cursor:pointer;box-sizing:border-box">'
+      const top = idx[b.start_slot] * SLOT_PX + 1;
+      const hgtB = (idx[b.start_slot + dur - 1] - idx[b.start_slot] + 1) * SLOT_PX - 2;
+      html += '<div onclick="event.stopPropagation();showBkPopup(\'' + b.id + '\')" style="position:absolute;top:' + top + 'px;height:' + hgtB + 'px;left:calc(' + (lane*100/nLanes) + '% + 1px);width:calc(' + (100/nLanes) + '% - 2px);' + bkBg(b, staffColor(b.assigned_staff_id || b.setup_staff_id)) + 'border-radius:4px;padding:1px 3px;font-size:10px;line-height:1.3;overflow:hidden;cursor:pointer;box-sizing:border-box">'
         + '<b>' + slotTime(b.start_slot) + '</b> ' + (b.is_tentative ? '【仮】' : '') + who + '<br>' + stName + ' ' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '<br>【' + b.purpose + '】' : '') + '</div>';
     });
     html += '</div>';
   });
   html += '</div>';
   html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + STAFF.map(st=>'<span style="font-size:11px"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + staffColor(st.id) + ';vertical-align:middle"></span> ' + st.name + '</span>').join('') + '</div>';
-  html += '<p class="meta">日付や列をタップすると、その日の詳細（日表示）が開きます。予約をタップすると内容がポップアップで表示されます。今日の列には枠が付きます。</p>';
+  html += '<p class="meta">日付や列をタップすると、その日の詳細（日表示）が開きます。予約をタップすると内容がポップアップで表示されます。今日の列には枠が付きます。営業時間外は表示されません（時間外の予約がある部分だけ、グレーの帯つきで表示されます）。</p>';
   return html;
 }
 function showBkPopup(id){
@@ -948,9 +982,16 @@ async function renderCalDay(){
   try{
     const bookings = await rest('bookings?select=*,patients(name,patient_code)&service_date=eq.' + calDate + '&status=eq.booked', {}, staffToken);
     const occ = await rest('slot_occupancies?select=*&service_date=eq.' + calDate, {}, staffToken);
-    const dStart = 0, dEnd = 77; // 8:00〜21:00 を10分刻みで全部表示
-    calDayStart = dStart;
-    const dHgt = (dEnd - dStart + 1) * SLOT_PX;
+    let dayRanges = [];
+    try{ dayRanges = await rpc('open_ranges', { p_date: calDate }); }catch(e){ dayRanges = []; }
+    const openSet = openSlotSet(dayRanges);
+    const vset = new Set(openSet);
+    occ.forEach(o=>vset.add(o.slot_no));
+    const V = [...vset].sort((a,b)=>a-b);
+    const idx = {}; V.forEach((sl,i)=>idx[sl]=i);
+    window._calDayVisible = V;
+    calDayStart = V.length ? V[0] : 0;
+    const dHgt = V.length * SLOT_PX;
     const byId = {}; bookings.forEach(b=>byId[b.id]=b);
     window._gridBk = byId;
     const cols = STAFF.filter(st=>!calStaffSel || calStaffSel.includes(st.id)).map(st=>({ key:'staff:' + st.id, label: st.name, staffId: st.id }))
@@ -979,22 +1020,29 @@ async function renderCalDay(){
     // 見出し
     html += '<div style="display:flex;gap:4px;margin-top:8px"><div style="width:44px;flex:none"></div>'
       + cols.map(c=>'<div style="flex:1;text-align:center;font-size:13px"><b>' + c.label + '</b></div>').join('') + '</div>';
-    // 本体（タイムライン）
-    html += '<div style="display:flex;gap:4px">' + tlAxis(dStart, dEnd);
+    // 本体（タイムライン：営業時間＋時間外予約のある部分だけ表示）
+    if(!V.length){
+      html += '<p class="meta" style="margin-top:10px">この日は休業日で、予約もありません</p>';
+    } else {
+    html += '<div style="display:flex;gap:4px">' + tlAxisV(V);
     cols.forEach(c=>{
-      html += '<div data-staff="' + (c.staffId || '') + '" onclick="tlColClick(event,this)" style="position:relative;flex:1;height:' + dHgt + 'px;border:1px solid #dde5dd;border-radius:6px;' + tlBg(dStart) + '">';
+      html += '<div data-staff="' + (c.staffId || '') + '" onclick="tlColClick(event,this)" style="position:relative;flex:1;height:' + dHgt + 'px;border:1px solid #dde5dd;border-radius:6px;' + TL_GRID + '">';
+      html += greyBands(V, openSet);
       segs[c.key].forEach(sg=>{
         const b = sg.booking;
         const who = b.patients ? b.patients.name : (b.guest_name || '');
         const label = sg.purpose==='ems_setup' ? 'EMS取付' : sg.purpose==='ems' ? 'EMS' : (b.menu || '施術');
         const bg = sg.purpose==='treatment' ? staffColor(b.assigned_staff_id) : sg.purpose==='ems' ? '#d7e8f7' : '#f7e3b0';
         const segBg = sg.purpose==='treatment' ? bkBg(b, bg) : 'background:' + bg + ';';
-        html += '<div onclick="event.stopPropagation();showBkPopup(\'' + b.id + '\')" style="position:absolute;left:2px;right:2px;top:' + ((sg.start - dStart)*SLOT_PX + 1) + 'px;height:' + (sg.len*SLOT_PX - 2) + 'px;' + segBg + 'border-radius:4px;padding:1px 4px;font-size:11px;line-height:1.35;overflow:hidden;cursor:pointer;box-sizing:border-box">'
+        const top = idx[sg.start] * SLOT_PX + 1;
+        const hgtS = (idx[sg.start + sg.len - 1] - idx[sg.start] + 1) * SLOT_PX - 2;
+        html += '<div onclick="event.stopPropagation();showBkPopup(\'' + b.id + '\')" style="position:absolute;left:2px;right:2px;top:' + top + 'px;height:' + hgtS + 'px;' + segBg + 'border-radius:4px;padding:1px 4px;font-size:11px;line-height:1.35;overflow:hidden;cursor:pointer;box-sizing:border-box">'
           + '<b>' + slotTime(sg.start) + '</b> ' + who + '<br>' + label + '</div>';
       });
       html += '</div>';
     });
-    html += '</div><p class="meta">空き枠をタップすると、その担当・時刻で手動予約が開きます。予約をタップすると、コピー追加やキャンセルができます。枠は10分単位で正確にそろっています。</p>';
+    }
+    html += '</div><p class="meta">空き枠をタップすると、その担当・時刻で手動予約が開きます。営業時間外は、時間外の予約がある部分だけグレーの帯つきで表示されます。</p>';
     el.innerHTML = html;
     calSelected = null;
   }catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
@@ -1022,8 +1070,9 @@ let calDayStart = 0;
 function tlColClick(ev, col){
   if(ev.target !== col) return;
   const rect = col.getBoundingClientRect();
-  const slot = calDayStart + Math.floor((ev.clientY - rect.top) / SLOT_PX);
-  if(slot < 0 || slot > 77) return;
+  const V = window._calDayVisible || [];
+  const slot = V[Math.floor((ev.clientY - rect.top) / SLOT_PX)];
+  if(slot == null) return;
   gotoManual({ date: calDate, startSlot: slot, staffId: col.dataset.staff || null });
 }
 function calShiftDay(d){
@@ -1151,6 +1200,20 @@ async function doManual(){
     if(!isNew && !pid){ stMsg(false, '患者IDで検索して患者を読み込むか、「新患」を選んでください'); return; }
     const purpose = document.getElementById('mPurpose').value || null;
     const guestName = pid ? null : (document.getElementById('mGuestName').value || purpose);
+    // 営業時間外が含まれる場合は確認する
+    {
+      const mType = document.getElementById('mType').value;
+      const mTreat = parseInt(document.getElementById('mTreat').value || '0');
+      const mEms = parseInt(document.getElementById('mEms').value || '0');
+      const span = mType === 'ems_only' ? mEms : mTreat + (mType === 'treatment_ems' ? mEms : 0);
+      const mStart = parseInt(document.getElementById('mStart').value);
+      let ranges = [];
+      try{ ranges = await rpc('open_ranges', { p_date: document.getElementById('mDate').value }); }catch(e){ ranges = []; }
+      const inH = sl => (ranges || []).some(r=>sl>=r.range_start && sl<=r.range_end);
+      let outside = false;
+      for(let sl = mStart; sl < mStart + Math.max(span, 1); sl++) if(!inH(sl)) outside = true;
+      if(outside && !confirm('営業時間外が含まれていますが、このまま登録しますか？')) return;
+    }
     const id = await rpc('create_booking_staff', {
       p_patient_id: pid,
       p_guest_name: guestName,
@@ -1216,16 +1279,23 @@ async function showPatientHistory(pid, name){
 let PATIENTS = [];
 async function renderPatients(){
   const el = document.getElementById('stPat');
-  el.innerHTML = '<h2>患者登録・編集</h2><label>検索（患者ID・氏名・カルテ番号）</label><input id="patQ" placeholder="入力すると絞り込み" oninput="drawPatients()"><div id="patList" style="margin-top:8px"></div><button class="btn sub" onclick="editPatient(null)">＋ 新規患者を登録</button><div id="patForm"></div>';
+  el.innerHTML = '<h2>患者登録・編集</h2><label>検索（患者ID・氏名）</label><input id="patQ" placeholder="入力すると絞り込み" oninput="drawPatients()"><div id="patList" style="margin-top:8px"></div><button class="btn sub" onclick="editPatient(null)">＋ 新規患者を登録</button><div id="patForm"></div>';
   try{ PATIENTS = await rest('patients?select=*&order=patient_code', {}, staffToken); drawPatients(); }
   catch(e){ el.innerHTML = '<p class="meta">取得失敗：' + e.message + '</p>'; }
 }
 function drawPatients(){
   const q = (document.getElementById('patQ').value || '').trim();
-  if(!q){ document.getElementById('patList').innerHTML = '<p class="meta">患者ID・氏名・カルテ番号で検索すると、該当の患者さんが表示されます</p>'; return; }
+  if(!q){ document.getElementById('patList').innerHTML = '<p class="meta">患者ID・氏名で検索すると、該当の患者さんが表示されます</p>'; return; }
   const rows = PATIENTS.filter(p=>(p.patient_code||'').includes(q) || (p.name||'').includes(q) || (p.chart_number||'').includes(q));
   document.getElementById('patList').innerHTML = rows.slice(0,50).map(p=>'<div class="rowline"><span><b>' + p.patient_code + '</b>　' + p.name + '　' + (p.billing==='course' ? 'コース' + (p.course_menu ? '（' + p.course_menu + '・月' + p.course_per_month + '）' : '') : '自費') + (p.ems_enabled ? '　EMS残' + p.ems_remaining : '') + '</span><button class="chip" onclick="editPatient(\'' + p.id + '\')">編集</button></div>').join('')
     + (rows.length ? '' : '<p class="meta">該当する患者さんがいません</p>');
+}
+function pfEmsToggle(){
+  const on = document.getElementById('pf_ems_enabled').value === 'true';
+  const ems = document.getElementById('pf_ems');
+  if(ems){ ems.disabled = !on; ems.style.opacity = on ? '1' : '.45'; ems.style.background = on ? '' : '#e8e8e8'; }
+  const counts = document.getElementById('pfEmsCounts');
+  if(counts) counts.classList.toggle('hidden', !on);
 }
 function staffOpts(sel){ return STAFF.map(s=>'<option value="' + s.id + '"' + (s.id===sel ? ' selected' : '') + '>' + s.name + '</option>').join(''); }
 function editPatient(id){
@@ -1234,20 +1304,19 @@ function editPatient(id){
   f.innerHTML = '<h2 style="margin-top:16px">' + (id ? '編集：' + p.name : '新規登録') + '</h2>'
     + '<label>患者ID</label><input id="pf_code" value="' + (p.patient_code||'') + '">'
     + '<label>氏名</label><input id="pf_name" value="' + (p.name||'') + '">'
-    + '<label>電話番号</label><input id="pf_phone" value="' + (p.phone||'') + '">'
-    + '<label>カルテ番号</label><input id="pf_chart" value="' + (p.chart_number||'') + '">'
     + '<label>料金種別</label><select id="pf_billing"><option value="course"' + (p.billing==='course'?' selected':'') + '>定額コース</option><option value="self_pay"' + (p.billing==='self_pay'?' selected':'') + '>自費</option></select>'
     + '<label>コースメニュー</label><select id="pf_menu"><option value="">（なし）</option>' + MENUS.map(m=>'<option' + (p.course_menu===m?' selected':'') + '>' + m + '</option>').join('') + '</select>'
     + '<label>月回数</label><select id="pf_per"><option value="">（なし）</option>' + [2,4,8].map(n=>'<option value="' + n + '"' + (p.course_per_month===n?' selected':'') + '>月' + n + '回</option>').join('') + '</select>'
     + '<label>契約日</label><input type="date" id="pf_contract" value="' + (p.contract_start_date||'') + '">'
     + '<label>施術コマ数／EMSコマ数</label><div style="display:flex;gap:8px"><input type="number" id="pf_treat" value="' + p.treatment_slots + '" min="1" max="6"><input type="number" id="pf_ems" value="' + p.ems_slots + '" min="1" max="6"></div>'
-    + '<label>EMS</label><select id="pf_ems_enabled"><option value="false"' + (!p.ems_enabled?' selected':'') + '>対象外</option><option value="true"' + (p.ems_enabled?' selected':'') + '>対象</option></select>'
-    + '<label>EMSコース総回数／残回数</label><div style="display:flex;gap:8px"><input type="number" id="pf_ems_total" value="' + (p.ems_course_total ?? '') + '" placeholder="50/25/10"><input type="number" id="pf_ems_rem" value="' + (p.ems_remaining ?? '') + '"></div>'
+    + '<label>EMS</label><select id="pf_ems_enabled" onchange="pfEmsToggle()"><option value="false"' + (!p.ems_enabled?' selected':'') + '>対象外</option><option value="true"' + (p.ems_enabled?' selected':'') + '>対象</option></select>'
+    + '<div id="pfEmsCounts"><label>EMSコース総回数／残回数</label><div style="display:flex;gap:8px"><input type="number" id="pf_ems_total" value="' + (p.ems_course_total ?? '') + '" placeholder="50/25/10"><input type="number" id="pf_ems_rem" value="' + (p.ems_remaining ?? '') + '"></div></div>'
     + '<label>患者画面で選べるメニュー（複数可）</label><div id="pf_menus" style="display:flex;flex-wrap:wrap;gap:6px">' + MENUS.map(m=>'<label style="display:inline-flex;align-items:center;gap:4px;border:1px solid #cfdccf;border-radius:999px;padding:4px 10px;font-size:13px"><input type="checkbox" value="' + m + '" style="width:auto"> ' + m + '</label>').join('') + '</div><p class="meta">未設定の患者さんには、契約メニュー（コース）または全メニューが表示されます</p>'
     + '<label>メイン施術者</label><select id="pf_main"><option value="">（なし）</option>' + staffOpts(p.main_staff_id) + '</select>'
     + '<label>サブ施術者（複数可）</label><div id="pf_subs" style="display:flex;flex-wrap:wrap;gap:6px">' + STAFF.map(x=>{ const subs = (p.sub_staff_ids && p.sub_staff_ids.length) ? p.sub_staff_ids : (p.sub_staff_id ? [p.sub_staff_id] : []); return '<label style="display:inline-flex;align-items:center;gap:4px;border:1px solid #cfdccf;border-radius:999px;padding:4px 10px;font-size:13px"><input type="checkbox" value="' + x.id + '"' + (subs.includes(x.id) ? ' checked' : '') + ' style="width:auto"> ' + x.name + '</label>'; }).join('') + '</div>'
     + '<button class="btn" onclick="savePatient(' + (id ? '\'' + id + '\'' : 'null') + ')">保存する</button>';
   f.scrollIntoView({ behavior:'smooth' });
+  pfEmsToggle();
   if(id){
     rest('patient_menus?select=menu&patient_id=eq.' + id, {}, staffToken).then(rows=>{
       const set = new Set(rows.map(r=>r.menu));
@@ -1259,8 +1328,6 @@ async function savePatient(id){
   const body = {
     patient_code: document.getElementById('pf_code').value.trim(),
     name: document.getElementById('pf_name').value.trim(),
-    phone: document.getElementById('pf_phone').value || null,
-    chart_number: document.getElementById('pf_chart').value || null,
     billing: document.getElementById('pf_billing').value,
     course_menu: document.getElementById('pf_menu').value || null,
     course_per_month: document.getElementById('pf_per').value ? parseInt(document.getElementById('pf_per').value) : null,
