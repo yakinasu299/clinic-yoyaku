@@ -185,11 +185,13 @@
     <h2>予約の変更</h2>
     <div id="moveInfo" style="font-size:15px;line-height:1.9"></div>
     <label>新しい日付</label>
-    <input type="date" id="mv2Date">
+    <input type="date" id="mv2Date" onchange="renderMoveSchedule()">
     <label>新しい開始時刻</label>
-    <select id="mv2Start"></select>
+    <select id="mv2Start" onchange="renderMoveSchedule()"></select>
     <label id="mv2StaffLabel">担当者</label>
     <select id="mv2Staff"></select>
+    <div id="mv2Fit" style="font-size:14px;margin-top:6px"></div>
+    <div id="mv2Sched" style="margin-top:10px"></div>
     <div class="err" id="mvErr"></div>
     <div style="display:flex;gap:8px;margin-top:10px">
       <button class="btn" style="flex:1" onclick="doMoveBooking2()">変更する</button>
@@ -940,6 +942,8 @@ function openMoveScreen(id){
   document.getElementById('mv2StaffLabel').textContent = isEmsOnly ? 'EMS取り付け担当' : '担当者';
   const curStaff = isEmsOnly ? b.setup_staff_id : b.assigned_staff_id;
   document.getElementById('mv2Staff').innerHTML = STAFF.map(x=>'<option value="' + x.id + '"' + (x.id===curStaff ? ' selected' : '') + '>' + x.name + '</option>').join('');
+  document.getElementById('mv2Staff').onchange = renderMoveSchedule;
+  renderMoveSchedule();
   errShow('mvErr','');
   document.getElementById('moveExtra').innerHTML =
     (b.is_tentative ? '<button class="btn sub" style="width:100%" onclick="moveSetTentative()">本予約にする（回数を消費します）</button>' : '')
@@ -951,6 +955,86 @@ function openMoveScreen(id){
 function closeMoveScreen(){
   document.getElementById('movePanel').classList.add('hidden');
   document.getElementById('stCal').classList.remove('hidden');
+}
+function moveSegments(){
+  const b = moveTarget; if(!b) return [];
+  const staffId = document.getElementById('mv2Staff').value;
+  if(b.booking_type === 'ems_only') return [ { res:'staff:' + staffId, from: -1, len: 1 }, { res:'ems:main', from: 0, len: b.ems_slots } ];
+  const segs = [ { res:'staff:' + staffId, from: 0, len: b.treatment_slots } ];
+  if(b.ems_slots > 0) segs.push({ res:'ems:main', from: b.treatment_slots, len: b.ems_slots });
+  return segs;
+}
+function moveConflict(occ, date, start){
+  const busy = {};
+  occ.forEach(o=>{ if(o.booking_id !== moveTarget.id) (busy[o.resource_key] = busy[o.resource_key] || new Set()).add(o.slot_no); });
+  for(const sg of moveSegments()){
+    const set = busy[sg.res]; if(!set) continue;
+    for(let i=0;i<sg.len;i++){ if(set.has(start + sg.from + i)) return true; }
+  }
+  return false;
+}
+async function renderMoveSchedule(){
+  const box = document.getElementById('mv2Sched'); const fit = document.getElementById('mv2Fit');
+  if(!box || !moveTarget) return;
+  const date = document.getElementById('mv2Date').value;
+  const start = Number(document.getElementById('mv2Start').value);
+  const staffId = document.getElementById('mv2Staff').value;
+  const staffName = (STAFF.find(x=>x.id===staffId) || {}).name || '';
+  box.innerHTML = '<p class="meta">スケジュールを読み込み中…</p>';
+  try{
+    const bookings = await rest('bookings?select=*,patients(name,patient_code)&service_date=eq.' + date + '&status=eq.booked', {}, staffToken);
+    const occ = await rest('slot_occupancies?select=*&service_date=eq.' + date, {}, staffToken);
+    let ranges = []; try{ ranges = await rpc('open_ranges', { p_date: date }); }catch(e){}
+    const vset = new Set(openSlotSet(ranges)); occ.forEach(o=>vset.add(o.slot_no));
+    moveSegments().forEach(sg=>{ for(let i=0;i<sg.len;i++) vset.add(start + sg.from + i); });
+    const V = [...vset].sort((a,b)=>a-b); const idx = {}; V.forEach((sl,i)=>idx[sl]=i);
+    const PX = SLOT_PX, H = Math.max(V.length * PX, PX);
+    const byId = {}; bookings.forEach(b=>byId[b.id]=b);
+    const conflict = moveConflict(occ, date, start);
+    fit.innerHTML = conflict ? '<span style="color:#b3261e;font-weight:700">この開始時刻は、すでに予約が入っています</span>' : '<span style="color:#33523a">この開始時刻は空いています</span>';
+    const cols = [ { res:'staff:' + staffId, label: staffName } ];
+    if(moveTarget.ems_slots > 0) cols.push({ res:'ems:main', label:'EMS' });
+    const occByRes = {}; occ.forEach(o=>{ if(byId[o.booking_id] && o.booking_id !== moveTarget.id){ (occByRes[o.resource_key] = occByRes[o.resource_key] || {})[o.slot_no] = o; } });
+    let html = '<div style="font-size:13px;color:#667;margin-bottom:4px">' + jpDate(date) + ' のスケジュール（空いているところを押すと開始時刻が入ります）</div>';
+    html += '<div style="display:flex;gap:0;border:1px solid #cfdccf;border-radius:10px;overflow:hidden">';
+    html += tlAxisV(V);
+    cols.forEach(c=>{
+      const m = occByRes[c.res] || {};
+      let blocks = '';
+      let sl = 0;
+      while(sl <= 77){
+        const o = m[sl];
+        if(o && idx[sl] !== undefined){
+          let len = 1; while(sl + len <= 77){ const n = m[sl+len]; if(n && n.booking_id === o.booking_id && n.purpose === o.purpose) len++; else break; }
+          const ob = byId[o.booking_id];
+          const visLen = V.filter(v=>v>=sl && v<sl+len).length || 1;
+          blocks += '<div style="position:absolute;left:2px;right:2px;top:' + (idx[sl]*PX) + 'px;height:' + (visLen*PX-2) + 'px;border-radius:5px;padding:1px 5px;font-size:11px;line-height:1.35;overflow:hidden;' + bkBg(ob, staffColor(ob.assigned_staff_id)) + '">'
+            + slotTime(sl) + ' ' + ((ob.patients && ob.patients.name) || '') + '</div>';
+          sl += len;
+        } else sl++;
+      }
+      // 移動先マーカー
+      moveSegments().filter(sg=>sg.res===c.res).forEach(sg=>{
+        const from = start + sg.from, to = from + sg.len - 1;
+        if(idx[from] !== undefined){
+          const visLen = V.filter(v=>v>=from && v<=to).length || 1;
+          blocks += '<div style="position:absolute;left:0;right:0;top:' + (idx[from]*PX) + 'px;height:' + (visLen*PX) + 'px;border:3px solid ' + (conflict ? '#b3261e' : '#e08a00') + ';border-radius:6px;background:rgba(255,170,0,.18);pointer-events:none;z-index:3"></div>';
+        }
+      });
+      html += '<div style="flex:1;min-width:0"><div style="text-align:center;font-weight:700;font-size:13px;padding:4px 0;background:#eef5ee;border-bottom:1px solid #cfdccf">' + c.label + '</div>'
+        + '<div onclick="mvSchedClick(event, this)" data-v="' + V.join(',') + '" style="position:relative;height:' + H + 'px;cursor:pointer;background:repeating-linear-gradient(to bottom, transparent, transparent ' + (PX-1) + 'px, #eef3ee ' + (PX-1) + 'px, #eef3ee ' + PX + 'px)">' + blocks + '</div></div>';
+    });
+    html += '</div>';
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML = '<p class="meta">スケジュールの取得に失敗しました：' + e.message + '</p>'; }
+}
+function mvSchedClick(ev, el){
+  const V = el.dataset.v.split(',').map(Number);
+  const rect = el.getBoundingClientRect();
+  const i = Math.floor((ev.clientY - rect.top) / SLOT_PX);
+  if(V[i] === undefined) return;
+  document.getElementById('mv2Start').value = V[i];
+  renderMoveSchedule();
 }
 async function doMoveBooking2(){
   if(!moveTarget) return;
