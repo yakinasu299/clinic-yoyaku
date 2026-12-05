@@ -1270,7 +1270,7 @@ function renderManual(){
     + '<label>患者の種類</label><select id="mKind" onchange="manualKindChange()"><option value="existing">既存患者（上の患者ID検索で読み込みます）</option><option value="new">新患</option></select>'
     + '<div id="mGuest" class="hidden"><label>患者氏名（新患）</label><input id="mGuestName"><label>患者電話</label><input id="mGuestPhone"></div>'
     + '<label>種類</label><select id="mType"><option value="treatment">施術のみ</option><option value="ems_only">EMSのみ</option><option value="treatment_ems">施術＋EMS</option></select>'
-    + '<label>用途（院内用の枠取りなど）</label><select id="mPurpose"><option value="">通常の予約</option><option>精算用</option><option>契約用</option><option>その他</option></select>'
+    + '<label>用途（院内用の枠取りなど）</label><select id="mPurpose" onchange="if(this.value===\'精算用\'||this.value===\'契約用\'){ document.getElementById(\'mTreat\').value = 1; document.getElementById(\'mMenu\').value = \'\'; }"><option value="">通常の予約</option><option>精算用</option><option>契約用</option><option>その他</option></select>'
     + '<label>メニュー</label><select id="mMenu" onchange="if(manualPatient) document.getElementById(\'mTreat\').value = slotsForMenu(manualPatient, this.value)"><option value="">（なし）</option>' + MENUS.map(m=>'<option>' + m + '</option>').join('') + '</select>'
     + '<label>日付</label><input type="date" id="mDate" value="' + fmtDate(new Date()) + '" onchange="refreshMStart()">'
     + '<label>開始時刻（原則は営業時間内）</label><div style="display:flex;gap:8px;align-items:center"><select id="mStart" style="flex:1"></select><button class="chip" id="mOutsideBtn" onclick="toggleMOutside()">時間外</button></div><p class="meta" id="mStartNote"></p>'
