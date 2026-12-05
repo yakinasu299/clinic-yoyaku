@@ -185,6 +185,8 @@
     <input type="date" id="mv2Date">
     <label>新しい開始時刻</label>
     <select id="mv2Start"></select>
+    <label id="mv2StaffLabel">担当者</label>
+    <select id="mv2Staff"></select>
     <div class="err" id="mvErr"></div>
     <div style="display:flex;gap:8px;margin-top:10px">
       <button class="btn" style="flex:1" onclick="doMoveBooking2()">変更する</button>
@@ -341,7 +343,7 @@ async function renderHome(){
         + upcoming.map(b=>{
           const end = b.start_slot + b.treatment_slots + b.ems_slots;
           return '<br>' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end)
-            + '　' + typeLabel[b.booking_type] + (b.menu ? '（' + b.menu + '）' : '') + (b.staff_name ? '　担当：' + b.staff_name : '');
+            + '　' + typeLabel[b.booking_type] + (b.menu ? '（' + b.menu + '）' : '') + (b.staff_name ? '　担当：' + b.staff_name : '') + (b.is_tentative ? '　【仮予約】' : '');
         }).join('')
         + '</div>';
     }
@@ -578,6 +580,7 @@ async function showMine(){
       if(b.staff_name) line += '　担当：' + b.staff_name;
       if(b.setup_staff_name) line += '　取り付け：' + b.setup_staff_name;
       if(b.is_extra_self_pay) line += '　自費追加';
+      if(b.is_tentative) line += '　【仮予約】';
       line += '　' + stLabel[b.status];
       const btn = b.status!=='booked' ? '' : (b.service_date<=todayStr
         ? '<span class="meta">当日のため、キャンセルはお電話またはLINEでお願いいたします</span>'
@@ -605,6 +608,7 @@ async function showHistory(){
       let line = '<b>利用日：' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end) + '</b>　' + typeLabel[b.booking_type];
       if(b.menu) line += '（' + b.menu + '）';
       if(b.staff_name) line += '　担当：' + b.staff_name;
+      if(b.is_tentative) line += '　【仮予約】';
       line += '<br><span class="meta">予約した日時：' + createdStr + '　／　' + stLabel[b.status] + '</span>';
       return '<div class="rowline"><span>' + line + '</span></div>';
     }).join('');
@@ -838,7 +842,7 @@ async function buildWeekGrid(days, weekLabel){
   const hgt = V.length * SLOT_PX;
   const today = fmtDate(new Date());
   const railHead = weekLabel ? '<div style="width:20px;flex:none"></div>' : '';
-  const rail = weekLabel ? '<div style="width:20px;flex:none"><div style="position:sticky;top:44px;writing-mode:vertical-rl;font-size:13px;font-weight:700;color:#5b7a5e;letter-spacing:2px">' + weekLabel + '</div></div>' : '';
+  const rail = weekLabel ? '<div style="width:20px;flex:none"><div style="position:sticky;top:44px;writing-mode:vertical-rl;font-size:13px;font-weight:700;color:#5b7a5e;letter-spacing:2px">' + weekLabel.replace(/[0-9]/g, d=>'０１２３４５６７８９'[Number(d)]) + '</div></div>' : '';
   let html = '<div style="display:flex;gap:4px">' + railHead + '<div style="width:44px;flex:none"></div>'
     + days.map(ds=>{ const d = new Date(ds + 'T00:00:00');
       return '<div onclick="calGoDay(\'' + ds + '\')" style="flex:1;text-align:center;font-size:12px;cursor:pointer;background:#eef5ee;border-radius:6px;padding:5px 0"><b>' + (d.getMonth()+1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</b></div>'; }).join('') + '</div>';
@@ -890,6 +894,7 @@ function showBkPopup(id){
     + (suName && b.booking_type === 'ems_only' ? 'EMS取り付け：' + suName + '<br>' : '')
     + (b.patients && b.patients.patient_code ? '患者ID：' + b.patients.patient_code + '<br>' : '')
     + '</div>'
+    + (b.is_tentative ? '<div style="margin-top:10px"><button class="btn" style="width:100%;background:#7a5b12" onclick="doSetTentative(\'' + b.id + '\', false)">本予約にする（回数を消費します）</button></div>' : '')
     + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" onclick="openMoveScreen(\'' + b.id + '\')">予約の変更</button>'
     + '<button class="btn danger" style="flex:1" onclick="popupCancel(\'' + b.id + '\')">予約のキャンセル</button></div>'
     + '<div style="margin-top:8px"><button class="btn sub" style="width:100%" onclick="closeBkPopup()">閉じる</button></div>';
@@ -922,10 +927,14 @@ function openMoveScreen(id){
     + '現在の予約：' + jpDate(b.service_date) + ' ' + slotTime(b.start_slot) + '〜' + slotTime(end) + '<br>'
     + '内容：' + (b.menu || typeLabel[b.booking_type]) + (b.purpose ? '（' + b.purpose + '）' : '')
     + (stName ? '<br>担当：' + stName : '')
-    + '<br><span style="color:#667">内容・担当はそのままで、日付と開始時刻だけを変更します</span>';
+    + '<br><span style="color:#667">内容はそのままで、日付・開始時刻・担当を変更できます</span>';
   document.getElementById('mv2Date').value = b.service_date;
   const opts = []; for(let sl=0; sl<=77; sl++) opts.push('<option value="' + sl + '"' + (sl===b.start_slot ? ' selected' : '') + '>' + slotTime(sl) + '</option>');
   document.getElementById('mv2Start').innerHTML = opts.join('');
+  const isEmsOnly = b.booking_type === 'ems_only';
+  document.getElementById('mv2StaffLabel').textContent = isEmsOnly ? 'EMS取り付け担当' : '担当者';
+  const curStaff = isEmsOnly ? b.setup_staff_id : b.assigned_staff_id;
+  document.getElementById('mv2Staff').innerHTML = STAFF.map(x=>'<option value="' + x.id + '"' + (x.id===curStaff ? ' selected' : '') + '>' + x.name + '</option>').join('');
   errShow('mvErr','');
   document.getElementById('moveExtra').innerHTML =
     (b.is_tentative ? '<button class="btn sub" style="width:100%" onclick="moveSetTentative()">本予約にする（回数を消費します）</button>' : '')
@@ -945,7 +954,11 @@ async function doMoveBooking2(){
   errShow('mvErr','');
   if(!d){ errShow('mvErr','日付を選んでください'); return; }
   try{
-    await rpc('move_booking', { p_booking_id: moveTarget.id, p_new_date: d, p_new_start: st }, staffToken);
+    const selStaff = document.getElementById('mv2Staff').value || null;
+    const isEmsOnly = moveTarget.booking_type === 'ems_only';
+    await rpc('move_booking', { p_booking_id: moveTarget.id, p_new_date: d, p_new_start: st,
+      p_new_staff_id: isEmsOnly ? moveTarget.assigned_staff_id : selStaff,
+      p_new_setup_staff_id: isEmsOnly ? selStaff : moveTarget.setup_staff_id }, staffToken);
     toast('予約を変更しました');
     closeMoveScreen();
     calDate = d; calMonth = d.slice(0,7);
