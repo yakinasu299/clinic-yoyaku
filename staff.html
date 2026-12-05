@@ -201,6 +201,7 @@
   <div class="err" id="stErr"></div>
   <div class="ok" id="stOk"></div>
 </div>
+<div id="toast" style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#33523a;color:#fff;padding:12px 22px;border-radius:999px;font-size:15px;z-index:200;display:none;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:88vw;text-align:center"></div>
 <div id="bkModal" style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:none;align-items:center;justify-content:center" onclick="if(event.target===this)closeBkPopup()">
   <div style="background:#fff;border-radius:12px;padding:18px;width:min(92vw,360px);box-shadow:0 8px 30px rgba(0,0,0,.25)"><div id="bkModalBody"></div></div>
 </div>
@@ -243,6 +244,7 @@ function fmtDate(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padSt
 function jpDate(ds){ const d = new Date(ds + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + '（' + '日月火水木金土'[d.getDay()] + '）'; }
 function show(id){ ['gateCard','homeCard','bookCard','confirmCard','doneCard','mineCard','histCard','staffCard'].forEach(x=>document.getElementById(x).classList.toggle('hidden', x!==id)); window.scrollTo(0,0); }
 function errShow(id, msg){ const e = document.getElementById(id); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+function showToast(msg){ const t = document.getElementById('toast'); if(!t) return; t.textContent = msg; t.style.display = 'block'; clearTimeout(window._toastTimer); window._toastTimer = setTimeout(()=>{ t.style.display = 'none'; }, 2600); }
 function applyGateMode(){
   if(PAGE_MODE === 'staff') document.body.classList.add('wide');
   // 患者用ページではスタッフ入口を、スタッフ用ページでは患者入口を出さない
@@ -670,9 +672,9 @@ async function staffNoShow(id){
   if(!confirm('無断キャンセルとして確定しますか？\nコース回数・EMSの残回数は戻りません。')) return;
   try{
     await rpc('mark_no_show', { p_booking_id: id }, staffToken);
-    toast('無断キャンセルとして確定しました');
+    showToast('無断キャンセルとして確定しました');
     renderStaffCal();
-  }catch(e){ toast('失敗：' + e.message); }
+  }catch(e){ showToast('失敗：' + e.message); }
 }
 async function staffCancel(id, btn){
   if(btn.dataset.armed !== '1'){ btn.dataset.armed='1'; btn.textContent='本当にキャンセル？'; setTimeout(()=>{ if(btn.dataset.armed==='1'){ btn.dataset.armed=''; btn.textContent='キャンセル'; } }, 4000); return; }
@@ -746,10 +748,10 @@ function bkBg(b, color){
 async function doSetTentative(id, on){
   try{
     await rpc('set_tentative', { p_booking_id: id, p_on: on }, staffToken);
-    toast(on ? '仮予約にしました' : '本予約にしました');
+    showToast(on ? '仮予約にしました' : '本予約にしました');
     closeBkPopup();
     renderStaffCal();
-  }catch(e){ toast('失敗：' + (e.message.includes('ems_exhausted') ? 'EMSの残回数がありません' : e.message)); }
+  }catch(e){ showToast('失敗：' + (e.message.includes('ems_exhausted') ? 'EMSの残回数がありません' : e.message)); }
 }
 function tlAxis(start, end){
   const hgt = (end - start + 1) * SLOT_PX;
@@ -906,10 +908,10 @@ async function popupCancel(id){
   if(!confirm('本当にこの予約をキャンセルしますか？')) return;
   try{
     await rpc('cancel_booking_staff', { p_booking_id: id }, staffToken);
-    toast('キャンセルしました');
+    showToast('キャンセルしました');
     closeBkPopup();
     renderStaffCal();
-  }catch(e){ toast('失敗：' + e.message); }
+  }catch(e){ showToast('失敗：' + e.message); }
 }
 let moveTarget = null;
 function openMoveScreen(id){
@@ -959,7 +961,7 @@ async function doMoveBooking2(){
     await rpc('move_booking', { p_booking_id: moveTarget.id, p_new_date: d, p_new_start: st,
       p_new_staff_id: isEmsOnly ? moveTarget.assigned_staff_id : selStaff,
       p_new_setup_staff_id: isEmsOnly ? selStaff : moveTarget.setup_staff_id }, staffToken);
-    toast('予約を変更しました');
+    showToast('予約を変更しました');
     closeMoveScreen();
     calDate = d; calMonth = d.slice(0,7);
     renderStaffCal();
