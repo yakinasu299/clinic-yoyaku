@@ -400,9 +400,9 @@ function renderStaffChips(){
   const capable = x => !acu || x.can_acupuncture;
   const tabs = [];
   const main = STAFF.find(x=>x.id===ME.main_staff_id);
-  if(main && capable(main)) tabs.push({ id: main.id, label: 'メイン：' + main.name });
+  if(main && capable(main)) tabs.push({ id: main.id, label: main.name });
   const subIds = (ME.sub_staff_ids && ME.sub_staff_ids.length) ? ME.sub_staff_ids : (ME.sub_staff_id ? [ME.sub_staff_id] : []);
-  subIds.forEach(id=>{ const st = STAFF.find(x=>x.id===id); if(st && capable(st) && !tabs.some(t=>t.id===st.id)) tabs.push({ id: st.id, label: 'サブ：' + st.name }); });
+  subIds.forEach(id=>{ const st = STAFF.find(x=>x.id===id); if(st && capable(st) && !tabs.some(t=>t.id===st.id)) tabs.push({ id: st.id, label: st.name }); });
   if(!tabs.length) STAFF.filter(capable).forEach(x=>tabs.push({ id: x.id, label: x.name }));
   if(!bk.staffTab || !tabs.some(t=>t.id===bk.staffTab)) bk.staffTab = tabs.length ? tabs[0].id : null;
   sc.innerHTML = tabs.map(t=>'<button class="chip' + (bk.staffTab===t.id ? ' active' : '') + '" onclick="pickStaffTab(\'' + t.id + '\')">' + t.label + '</button>').join('');
